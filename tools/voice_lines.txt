@@ -1,0 +1,6 @@
+vo_wave | bm_george | A hostile takeover is approaching!
+vo_final | bm_george | Final funding round!
+vo_boss | bm_george | The hyperscaler has entered the board!
+vo_lose | bm_george | They took your RAM.
+vo_win | bm_george | Your memory is safe. For now.
+vo_ready | bm_george | Ready. Set. Plug in!
