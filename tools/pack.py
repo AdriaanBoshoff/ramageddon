@@ -1,5 +1,6 @@
 """art/raw/img -> public/assets/img/*.webp + src/art.json. Run with ComfyUI's Python (needs Pillow, numpy, scipy)."""
 import json, pathlib, sys
+import xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
@@ -13,8 +14,8 @@ FAM = {
     "bsod": (["bsod", "bsod_b"], 220), "aio": (["aio", "aio_b"], 260), "energy": (["energy"], 300), "gpu": (["gpu", "gpu_b"], 280), "keyboard": (["keyboard", "keyboard_b"], 280),
     "investor": (["investor", "investor_e", "hardhat", "hardhat_e", "vault", "vault_e"], 340), "crypto": (["crypto", "crypto_e"], 320),
     "ceo": (["ceo", "ceo_e", "ceo_air"], 340), "bulldozer": (["bulldozer"], 360), "jensen": (["jensen", "jensen_e", "jensen_s"], 480), "boss": (["boss", "boss_s"], 800),
-    "chute": (["chute"], 320), "vacuum": (["vacuum"], 150), "ram": (["ram"], 300), "volt": (["volt"], 180), "plug": (["plug"], 180),
-    "keycap": (["keycap"], 90), "coolant": (["coolant"], 90), "click": (["click"], 90),
+    "chute": (["chute"], 320), "vacuum": (["vacuum"], 150), "volt": (["volt"], 180), "plug": (["plug"], 180),
+    "coolant": (["coolant"], 90), "click": (["click"], 90),
 }
 FLIP = set()
 CLEAR = {"ceo_air": (0, 165), "chute": (825, 1024)}  # rows to erase: a second canopy, a basket
@@ -94,7 +95,11 @@ for fam, (names, height) in FAM.items():
             # Hard hat and vault use the investor's legs, so they only need a torso.
             for part, p in split(im, rig).items():
                 if part == "torso" or n not in ("hardhat", "vault"): write(f"{n}_{part}", p)
+for path in OUT.glob("*.svg"):
+    svg = ET.parse(path).getroot()
+    meta[path.stem] = {"w": int(svg.attrib["width"]), "h": int(svg.attrib["height"]), "svg": True}
 for n in ("board", "title"):
+    if only and n not in only: continue
     if (RAW/f"{n}.png").exists():
         im = Image.open(RAW/f"{n}.png").convert("RGB"); im.save(OUT/f"{n}.webp", quality=88, method=6); meta[n] = {"w": im.width, "h": im.height}
 if only: meta = {**json.loads((ROOT/"src/art.json").read_text()), **meta}

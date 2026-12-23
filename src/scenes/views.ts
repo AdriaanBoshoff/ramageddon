@@ -5,7 +5,7 @@ import { ENEMIES } from '../sim/data.ts';
 import type { DefenderId, EnemyId } from '../sim/data.ts';
 import type { Defender, Enemy } from '../sim/sim.ts';
 
-export const BOARD = { x: 400, y: 212, cw: 150, ch: 160 };
+export const BOARD = { x: 550, y: 212, cw: 130, ch: 160 };
 export const px = (x: number): number => BOARD.x + x * BOARD.cw;
 /** Where feet touch the ground in a lane. */
 export const footY = (lane: number): number => BOARD.y + (lane + 0.9) * BOARD.ch;

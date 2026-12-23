@@ -31,6 +31,8 @@ export class MenuScene extends Phaser.Scene {
       t.setScale(0);
       this.tweens.add({ targets: t, scale: 1, delay: 150 + i * 170, duration: 420, ease: 'Back.out' });
     });
+    const memory = this.add.image(1000, 466, 'ram').setScale(0.32).setAngle(-9);
+    this.tweens.add({ targets: memory, y: 445, angle: -5, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     const next = LEVELS.find((l) => l.id === save.level) ?? LEVELS[0];
     button(this, 960, 900, 420, 110, save.level > 1 ? 'CONTINUE' : 'PLAY', () => this.scene.start('game', { level: next }), 0x2fa84f, 60);
     button(this, 960, 1010, 260, 70, 'LEVELS', () => this.scene.restart({ levels: true }), 0x3b6fd1, 34);

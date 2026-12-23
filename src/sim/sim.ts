@@ -35,7 +35,8 @@ export type SimEvent =
   | { t: 'blast'; lane: number; col: number; id: DefenderId }
   | { t: 'volt'; v: Volt; from?: Defender }
   | { t: 'voltGone'; v: Volt; collected: boolean }
-  | { t: 'wave'; index: number; big: boolean; final: boolean }
+  | { t: 'waveWarning'; final: boolean }
+  | { t: 'wave'; number: number }
   | { t: 'boss'; id: EnemyId }
   | { t: 'priceHike'; e: Enemy }
   | { t: 'drain'; e: Enemy; amount: number }
@@ -192,7 +193,7 @@ export class Sim {
     const big = this.isBig(this.wave);
     if (big && !this.warned && this.nextWave <= BIG_WAVE_WARNING) {
       this.warned = true;
-      this.emit({ t: 'wave', index: this.wave, big: true, final: this.wave === this.level.waves - 1 });
+      this.emit({ t: 'waveWarning', final: this.wave === this.level.waves - 1 });
     }
     if (this.nextWave <= 0) this.releaseWave(big);
   }
@@ -223,8 +224,8 @@ export class Sim {
       const lane = ENEMIES[id].boss ? 2 : this.pickLane();
       this.queue.push({ at: this.time + i * (big ? 0.7 : 1.3) + this.rnd() * 0.8, id, lane, wave: w });
     });
-    if (!big) this.emit({ t: 'wave', index: w, big: false, final: false });
     this.wave++;
+    this.emit({ t: 'wave', number: this.wave });
     this.warned = false;
     this.sinceWave = 0;
     this.nextWave = MAX_WAVE_WAIT;

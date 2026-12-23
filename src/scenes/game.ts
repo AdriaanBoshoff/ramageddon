@@ -28,8 +28,10 @@ export class GameScene extends Phaser.Scene {
   private foes = new Map<number, EnemyView>();
   private shots = new Map<number, Phaser.GameObjects.Image>();
   private volts = new Map<number, Phaser.GameObjects.Container>();
+  private shadows: Phaser.GameObjects.Image[] = [];
   private vacuums: Phaser.GameObjects.Image[] = [];
   private ram: Phaser.GameObjects.Image[] = [];
+  private slotLights: Phaser.GameObjects.Rectangle[] = [];
   private cards: CardView[] = [];
   private held: DefenderId | 'unplug' | null = null;
   private ghost!: Phaser.GameObjects.Image;
@@ -59,19 +61,31 @@ export class GameScene extends Phaser.Scene {
     this.level = data.level;
     this.sim = new Sim(this.level);
     for (const m of [this.defenders, this.foes, this.shots, this.volts]) m.clear();
-    this.vacuums = []; this.ram = []; this.cards = []; this.pauseUi = [];
+    this.shadows = []; this.vacuums = []; this.ram = []; this.slotLights = []; this.cards = []; this.pauseUi = [];
     this.held = null; this.acc = 0; this.clock = 0; this.speed = 1; this.shownVolts = -1;
-    this.started = false; this.paused = false;
+    this.started = false; this.paused = false; this.tipped = false;
   }
 
   create(): void {
     music(this, 'mus_game', 0.2);
-    this.add.image(960, 540, 'board').setDisplaySize(1920, 1088);
+    this.add.image(960, 1080, 'board').setOrigin(0.5, 1).setDisplaySize(1920, 950);
+    this.add.rectangle(960, 80, 1920, 160, 0x19212c);
+    this.add.rectangle(960, 161, 1920, 4, 0x536584);
     this.drawBoard();
     this.tweens.timeScale = 1;
     for (let lane = 0; lane < LANES; lane++) {
-      this.ram.push(this.add.image(246, footY(lane) + 4, 'ram').setOrigin(0.5, 1).setScale(artScale('ram', 142)).setDepth(laneDepth(lane)));
-      this.vacuums.push(this.add.image(px(-0.4), footY(lane) + 8, 'vacuum').setOrigin(0.5, 1).setScale(artScale('vacuum', 74)).setDepth(laneDepth(lane) + 4));
+      const y = footY(lane) - 64;
+      // Socket on the deck, then a lane sweeper on the grass beside it.
+      const slot = this.add.graphics();
+      slot.fillStyle(0x291609, 0.48).fillRoundedRect(407, y - 70, 58, 150, 9);
+      slot.fillStyle(0x222a32).fillRoundedRect(406, y - 74, 56, 148, 8);
+      slot.lineStyle(2, 0x8a969d).strokeRoundedRect(406, y - 74, 56, 148, 8);
+      for (const offset of [-68, 62]) slot.fillStyle(0xd2cfbf).fillRoundedRect(418, y + offset, 32, 6, 2);
+      this.slotLights.push(this.add.rectangle(457, y, 4, 92, 0x4fffc3).setRounded(2));
+      this.ram.push(this.add.image(433, y, 'ram').setDisplaySize(124, 42).setAngle(-90).setDepth(laneDepth(lane)));
+      const home = px(this.sim.vacuums[lane].x);
+      this.shadows.push(this.add.image(home, y + 26, 'fx_shadow').setDisplaySize(108, 52).setDepth(laneDepth(lane)));
+      this.vacuums.push(this.add.image(home, y, 'vacuum').setDisplaySize(110, 73).setDepth(laneDepth(lane) + 4));
     }
     this.bits = this.add.particles(0, 0, 'fx_chip', { speed: { min: 80, max: 320 }, angle: { min: 200, max: 340 }, gravityY: 900, lifespan: 550, scale: { start: 1, end: 0.2 }, rotate: { min: 0, max: 360 }, emitting: false }).setDepth(300);
     this.glow = this.add.particles(0, 0, 'fx_dot', { speed: { min: 20, max: 170 }, lifespan: 380, scale: { start: 1, end: 0 }, blendMode: 'ADD', emitting: false }).setDepth(301);
@@ -86,19 +100,12 @@ export class GameScene extends Phaser.Scene {
   private drawBoard(): void {
     const { x, y, cw, ch } = BOARD;
     const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(x - 16, y - 8, cw * COLS + 32, ch * LANES + 28, 20);
-    g.fillStyle(0x0f5a37).fillRoundedRect(x - 12, y - 12, cw * COLS + 24, ch * LANES + 24, 18);
+    // Mowing bands follow the terrain. The placement cursor supplies the strong outline.
     for (let r = 0; r < LANES; r++) {
       for (let c = 0; c < COLS; c++) {
-        const tone = (r + c) % 2 ? 0x1f8a52 : 0x27a162;
-        g.fillStyle(tone).fillRect(x + c * cw, y + r * ch, cw, ch);
-        // Printed circuit details: a socket outline, traces and solder dots.
-        const cx = x + c * cw, cy = y + r * ch;
-        g.lineStyle(3, 0xffffff, 0.07).strokeRoundedRect(cx + 14, cy + 14, cw - 28, ch - 28, 12);
-        g.lineStyle(3, 0xffe08a, 0.13).beginPath();
-        g.moveTo(cx, cy + 24 + ((r * 37 + c * 53) % 90)).lineTo(cx + 26, cy + 24 + ((r * 37 + c * 53) % 90)).lineTo(cx + 46, cy + 44 + ((r * 37 + c * 53) % 90)).strokePath();
-        g.fillStyle(0xffe08a, 0.28).fillCircle(cx + 46, cy + 44 + ((r * 37 + c * 53) % 90), 5);
-        g.fillStyle(0xd9e2ea, 0.22).fillCircle(cx, cy, 6);
+        const bright = (r + c) % 2 === 0;
+        g.fillStyle(bright ? 0xffffaf : 0x1b420f, bright ? 0.095 : 0.075)
+          .fillRect(x + c * cw, y + r * ch, cw, ch);
       }
     }
     this.cellMark = this.add.graphics().setDepth(90);
@@ -287,9 +294,12 @@ export class GameScene extends Phaser.Scene {
     this.sim.vacuums.forEach((v, i) => {
       const img = this.vacuums[i];
       img.setVisible(v.state !== 'gone');
-      if (v.state === 'running') { img.x = px(v.x); this.glow.emitParticleAt(img.x - 40, img.y - 20, 1); }
+      this.shadows[i].setVisible(v.state !== 'gone').setX(px(v.x));
+      if (v.state === 'running') { img.x = px(v.x); this.glow.emitParticleAt(img.x - 40, img.y + 10, 1); }
     });
-    this.ram.forEach((r, i) => { r.angle = Math.sin(this.clock * 1.8 + i) * 2.5; });
+    this.slotLights.forEach((lamp, i) => {
+      lamp.alpha = this.sim.vacuums[i].state === 'ready' ? 0.82 + 0.18 * Math.sin(this.clock * 3 + i) : 1;
+    });
   }
 
   private updateHud(): void {
@@ -403,9 +413,13 @@ export class GameScene extends Phaser.Scene {
       case 'blast': this.blast(e.lane, e.col, e.id); break;
       case 'volt': this.addVolt(e.v, e.from ? this.defenders.get(e.from.uid) : undefined); break;
       case 'voltGone': this.removeVolt(e.v, e.collected); break;
+      case 'waveWarning':
+        this.banner(e.final ? 'FINAL FUNDING ROUND!' : 'HOSTILE TAKEOVER!', '#ff5a4d');
+        sfx(this, 'alarm', 0.4);
+        this.time.delayedCall(900, () => sfx(this, e.final ? 'vo_final' : 'vo_wave', 1));
+        break;
       case 'wave':
-        if (e.big) { this.banner(e.final ? 'FINAL FUNDING ROUND!' : 'HOSTILE TAKEOVER!', '#ff5a4d'); sfx(this, 'alarm', 0.4); this.time.delayedCall(900, () => sfx(this, e.final ? 'vo_final' : 'vo_wave', 1)); }
-        if (this.level.endless && this.sim.wave > save.bestWave) store({ bestWave: this.sim.wave });
+        if (this.level.endless && e.number > save.bestWave) store({ bestWave: e.number });
         break;
       case 'boss': music(this, 'mus_boss', 0.24); this.time.delayedCall(600, () => { this.banner(`${ENEMIES[e.id].name.toUpperCase()} HAS ENTERED THE CHAT`, '#ff9a3d', 80); if (e.id === 'boss') sfx(this, 'vo_boss', 1); }); break;
       case 'priceHike': this.foes.get(e.e.uid)?.cast(); this.banner('MSRP HIKE! Everything costs 50% more', '#ffd23f', 64); sfx(this, 'alarm', 0.3); break;
@@ -415,7 +429,10 @@ export class GameScene extends Phaser.Scene {
         for (let i = 0; i < 5; i++) this.fly(VOLT_HOME.x, VOLT_HOME.y, px(e.e.x) - 100, footY(2) - 120, i * 90);
         sfx(this, 'laser', 0.4);
         break;
-      case 'vacuum': sfx(this, 'vacuum', 0.7); break;
+      case 'vacuum':
+        this.slotLights[e.v.lane].setFillStyle(0xff654a).setScale(1, 0.25);
+        sfx(this, 'vacuum', 0.7);
+        break;
       case 'win': this.win(); break;
       case 'lose': this.lose(e.e.lane, e.e.uid); break;
     }

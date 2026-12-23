@@ -95,6 +95,25 @@ test('Ram Altman drains volts but never below zero', () => {
   assert.ok(run(s, 9.5).some((o) => o.t === 'drain')); assert.equal(s.volts, 0);
 });
 
+test('endless wave five counts once on release, after the warning', () => {
+  const s = make();
+  const waves: number[] = [];
+  let warnedAt = -1;
+  for (let tick = 0; tick < 150 * 60 && s.wave < 5; tick++) {
+    for (const e of s.step(1 / 60)) {
+      if (e.t === 'waveWarning') {
+        assert.equal(s.wave, 4);
+        assert.equal(e.final, false);
+        warnedAt = s.time;
+      }
+      if (e.t === 'wave') waves.push(e.number);
+    }
+    if (tick % 36 === 0) botThink(s);
+  }
+  assert.deepEqual(waves, [1, 2, 3, 4, 5]);
+  assert.ok(warnedAt > 0 && Math.abs(s.time - warnedAt - 4) < 0.02);
+});
+
 test('same seed, same game', () => {
   const play = () => { const s = new Sim(LEVELS[4], 5); for (let i = 0; i < 6000; i++) { s.step(1 / 60); if (i % 40 === 0) botThink(s); } return JSON.stringify([s.volts, s.kills, s.enemies]); };
   assert.equal(play(), play());

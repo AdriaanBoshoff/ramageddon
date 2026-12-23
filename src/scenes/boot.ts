@@ -13,7 +13,13 @@ export class BootScene extends Phaser.Scene {
     this.add.rectangle(960, 560, 608, 36, 0x1b222d).setStrokeStyle(4, 0x3d4b5f);
     const bar = this.add.rectangle(660, 560, 1, 24, 0x39d353).setOrigin(0, 0.5);
     this.load.on('progress', (p: number) => { bar.width = 600 * p; });
-    for (const key of Object.keys(art)) this.load.image(key, `assets/img/${key}.webp`);
+    for (const [key, entry] of Object.entries(art)) {
+      if (key === 'board') this.load.image(key, 'assets/img/bedroom.webp');
+      else if (key === 'vacuum') this.load.image(key, 'assets/img/sweeper.webp');
+      else if (key === 'ram') this.load.svg(key, 'assets/img/dimm.svg');
+      else if ('svg' in entry) this.load.svg(key, `assets/img/${key}.svg`);
+      else this.load.image(key, `assets/img/${key}.webp`);
+    }
     for (const key of [...SFX, ...VOICES, ...MUSIC]) this.load.audio(key, `assets/audio/${key}.mp3`);
   }
 
