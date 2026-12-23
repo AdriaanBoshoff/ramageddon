@@ -7,7 +7,8 @@ State as of 2026-12-23. Read this first, then `README.md` for commands, controls
 A joke lane-defense game in the style of Plants vs. Zombies. Living PC parts protect the player's RAM from
 millionaires who want to build data centers. It runs in the browser: Phaser 4.3, TypeScript 7.1, Vite 8.4.
 
-The folder is still called `GamersVsMillionaires`, the working title. The game's name is **RAMageddon**.
+The working title was GamersVsMillionaires. It survives as the tagline on the title screen and in the save key
+(`gvm-save-v1` in `src/save.ts`). Changing that key would wipe players' progress.
 
 ## What the user asked for
 
