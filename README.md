@@ -19,13 +19,28 @@ Built with Phaser 4, TypeScript and Vite. No accounts, servers or paid services.
 | --- | --- |
 | `src/sim/data.ts` | Every balance number, card, enemy and level. Start here. |
 | `src/sim/sim.ts` | The rules, with no graphics |
-| `src/scenes/views.ts` | Character animation |
+| `src/scenes/views.ts`, `sprites.ts` | Character animation and sprite sheets |
 | `src/scenes/game.ts` | Input, HUD and effects |
-| `tools/gen_art.py`, `gen_audio.sh` | Regenerate assets with a local ComfyUI. Run one at a time: together they can exhaust the GPU. |
-| `tools/pack.py`, `pack_audio.sh` | Turn `art/raw` (not in git) into the files in `public/assets` |
+| `tools/art/` | All artwork, as Blender scripts. See below. |
+| `tools/gen_audio.sh`, `pack_audio.sh` | Regenerate sound with a local ComfyUI and convert it |
+
+## Changing the artwork
+
+Every picture is a 3D model built by code and rendered with Blender 5.3. No image generators.
+
+| File | What |
+| --- | --- |
+| `kit.py` | Shapes, materials, faces, camera and lights |
+| `people.py`, `machines.py`, `parts.py`, `house.py` | Humans, bulldozer and data center, defenders and props, the map |
+| `try.py` | Quick look at single poses, such as `tusk:.5:attack:hurt` |
+| `render.py` | Renders all animation frames to `art/raw/frames` (about 10 minutes). Add `-- jensen` to do one character. |
+| `pack.py` | Packs the frames into `public/assets/img` and writes `src/art.json`. Needs Python with Pillow. |
+
+    blender -b --factory-startup -P tools/art/render.py -- jensen
+    python tools/art/pack.py
 
 ## Credits and licenses
 
-Art: FLUX.2 klein 4B (Apache-2.0). Music: ACE-Step 1.5. Sound effects: Stable Audio 3 Small. Voice: Kokoro (Apache-2.0).
+Art: made with Blender scripts in this repository. Music: ACE-Step 1.5. Sound effects: Stable Audio 3 Small. Voice: Kokoro (Apache-2.0).
 Fonts: Lilita One and Nunito (OFL). Engine: Phaser (MIT).
 Characters are parodies. Not affiliated with or endorsed by any person, company or other game.

@@ -1,10 +1,11 @@
-// Usage: npm run balance [games per level]. Plays every level with the bot and prints a table.
+// Usage: npm run balance [games per level] [level ids]. Plays every level with the bot and prints a table.
 import { LEVELS } from '../src/sim/data.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { botThink } from '../src/sim/bot.ts';
 
 const games = Number(process.argv[2] ?? 40);
-for (const level of LEVELS) {
+const only = process.argv[3]?.split(',').map(Number); // optional: level ids, such as 4,6
+for (const level of LEVELS.filter((l) => !only || only.includes(l.id))) {
   let wins = 0, time = 0, vac = 0, waves = 0, kills = 0;
   for (let g = 0; g < games; g++) {
     const sim = new Sim(level, g * 7919 + 1);

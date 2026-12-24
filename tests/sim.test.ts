@@ -90,6 +90,19 @@ test('Jensen Wrong raises prices, and they drop again', () => {
   s.enemies = s.enemies.filter((o) => o !== e); run(s, 8); assert.equal(s.cost('mouse'), 100);
 });
 
+test('Mark Zuckerborg cannot be hit while he is a hologram', () => {
+  const s = make(); const e = spawn(s, 'zuck', 0, 9);
+  const ev = run(s, 9.1); assert.ok(ev.some((o) => o.t === 'hologram') && e.ghost > 0);
+  const hp = e.hp; put(s, 'gpu', 0, 0); run(s, 2); assert.equal(e.hp, hp);
+  run(s, 6); assert.ok(e.hp < hp);
+});
+
+test('Elon Tusk warns before a rocket lands, and a wall survives it', () => {
+  const s = make(); put(s, 'heatsink', 4, 0); spawn(s, 'tusk', 0, 9);
+  assert.ok(run(s, 9.1).some((o) => o.t === 'launch')); assert.equal(s.at(4, 0)!.hp, 3600);
+  assert.ok(run(s, 3.1).some((o) => o.t === 'strike')); assert.equal(s.at(4, 0)!.hp, 2400);
+});
+
 test('Ram Altman drains volts but never below zero', () => {
   const s = make(); spawn(s, 'boss', 2, 9); s.volts = 10; s.drops = [];
   assert.ok(run(s, 9.5).some((o) => o.t === 'drain')); assert.equal(s.volts, 0);

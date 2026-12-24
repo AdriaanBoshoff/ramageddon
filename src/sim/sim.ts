@@ -13,7 +13,11 @@ export interface Enemy {
   /** Seconds until a parachutist lands. It cannot be hit or act before that. */
   air: number;
   summon: number;
+  /** Seconds left as a hologram. Nothing can hit it meanwhile. */
+  ghost: number;
 }
+/** A rocket on its way to a cell. */
+export interface Strike { lane: number; col: number; left: number }
 export interface Shot { uid: number; kind: ShotKind; lane: number; x: number; damage: number; slow: number }
 export interface Volt { uid: number; amount: number; lane: number; x: number; life: number; sky: boolean }
 export interface Vacuum { lane: number; x: number; state: 'ready' | 'running' | 'gone' }
@@ -39,6 +43,9 @@ export type SimEvent =
   | { t: 'wave'; number: number }
   | { t: 'boss'; id: EnemyId }
   | { t: 'priceHike'; e: Enemy }
+  | { t: 'hologram'; e: Enemy }
+  | { t: 'launch'; e: Enemy; s: Strike }
+  | { t: 'strike'; s: Strike; d?: Defender }
   | { t: 'drain'; e: Enemy; amount: number }
   | { t: 'vacuum'; v: Vacuum }
   | { t: 'win' }
@@ -48,7 +55,10 @@ export type SimEvent =
 export const HIKE_FACTOR = 1.5;
 const HIKE_TIME = 8;
 const DRAIN = 50;
-const SHOT_SPEED = 5.2;
+const GHOST_TIME = 4;
+export const ROCKET_TIME = 3;
+const ROCKET_DAMAGE = 1200;
+export const SHOT_SPEED = 5.2;
 const MAX_WAVE_WAIT = 26;
 const MIN_WAVE_WAIT = 7;
 const BIG_WAVE_WARNING = 4;
@@ -62,6 +72,7 @@ export class Sim {
   shots: Shot[] = [];
   drops: Volt[] = [];
   vacuums: Vacuum[] = [];
+  strikes: Strike[] = [];
   /** Seconds left on each card. */
   cooldown = {} as Record<DefenderId, number>;
   /** Number of waves already released. */
@@ -165,6 +176,7 @@ export class Sim {
       this.stepShots(dt);
       this.stepEnemies(dt);
       this.stepVacuums(dt);
+      this.stepStrikes(dt);
       this.checkEnd();
     }
     const out = this.events;
@@ -209,7 +221,7 @@ export class Sim {
     }
     // Introduce each new type exactly once, early, so the player gets to meet it.
     const newest = enemies[enemies.length - 1];
-    if (!this.level.boss && !this.level.endless && w === ENEMIES[newest].minWave && w > 0) {
+    if (this.level.unlock && w === ENEMIES[newest].minWave && w > 0) {
       picks.push(newest);
       budget -= ENEMIES[newest].weight;
     }
@@ -247,7 +259,7 @@ export class Sim {
     const e: Enemy = {
       uid: this.uid++, id, lane, x: id === 'parachute' ? 3.5 + Math.floor(this.rnd() * 4) : x,
       hp: def.hp, armor: def.armor, speed: def.speed * (0.92 + this.rnd() * 0.16),
-      slow: 0, eating: false, wave, air: id === 'parachute' ? 3.5 : 0, summon: 9,
+      slow: 0, eating: false, wave, air: id === 'parachute' ? 3.5 : 0, summon: 9, ghost: 0,
     };
     this.enemies.push(e);
     this.emit({ t: 'spawn', e });
@@ -277,7 +289,7 @@ export class Sim {
     return Math.abs(e.lane - lane) <= (ENEMIES[e.id].laneReach ?? 0);
   }
 
-  private hittable(e: Enemy): boolean { return e.air <= 0 && e.hp > 0; }
+  private hittable(e: Enemy): boolean { return e.air <= 0 && e.ghost <= 0 && e.hp > 0; }
 
   private stepDefenders(dt: number): void {
     for (const d of [...this.defenders]) {
@@ -376,6 +388,7 @@ export class Sim {
       }
       const def = ENEMIES[e.id];
       e.slow = Math.max(0, e.slow - dt);
+      e.ghost = Math.max(0, e.ghost - dt);
       const rate = e.slow > 0 ? 0.5 : 1;
       const reach = def.laneReach ? 1.0 : 0.35;
       const blockers = this.defenders.filter((d) => {
@@ -401,6 +414,16 @@ export class Sim {
           if (e.id === 'jensen') {
             this.hike = HIKE_TIME;
             this.emit({ t: 'priceHike', e });
+          } else if (e.id === 'zuck') {
+            e.ghost = GHOST_TIME;
+            this.emit({ t: 'hologram', e });
+          } else if (e.id === 'tusk') {
+            const d = this.defenders[Math.floor(this.rnd() * this.defenders.length)];
+            if (d) {
+              const s: Strike = { lane: d.lane, col: d.col, left: ROCKET_TIME };
+              this.strikes.push(s);
+              this.emit({ t: 'launch', e, s });
+            }
           } else {
             const amount = Math.min(DRAIN, this.volts);
             this.volts -= amount;
@@ -439,6 +462,19 @@ export class Sim {
       }
       if (v.x > COLS + 1) v.state = 'gone';
     }
+  }
+
+  private stepStrikes(dt: number): void {
+    for (const s of this.strikes) {
+      s.left -= dt;
+      if (s.left > 0) continue;
+      const d = this.at(s.lane, s.col);
+      this.emit({ t: 'strike', s, d });
+      if (!d) continue;
+      d.hp -= ROCKET_DAMAGE;
+      if (d.hp <= 0) this.killDefender(d, true);
+    }
+    this.strikes = this.strikes.filter((s) => s.left > 0);
   }
 
   private checkEnd(): void {

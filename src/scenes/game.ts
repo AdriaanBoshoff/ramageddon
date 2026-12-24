@@ -3,12 +3,14 @@ import { music, sfx, toggleMute } from '../audio.ts';
 import { save, store } from '../save.ts';
 import { COLS, DEFENDERS, ENEMIES, LANES, LEVELS } from '../sim/data.ts';
 import type { DefenderId, LevelDef } from '../sim/data.ts';
-import { Sim } from '../sim/sim.ts';
-import type { SimEvent, Volt } from '../sim/sim.ts';
+import { ROCKET_TIME, SHOT_SPEED, Sim } from '../sim/sim.ts';
+import type { SimEvent, Strike, Volt } from '../sim/sim.ts';
 import { body, button, panel, title } from '../ui.ts';
-import { BOARD, DefenderView, EnemyView, artScale, footY, laneDepth, previewHeight, px } from './views.ts';
+import { ART, pose, sheetKey, still } from './sprites.ts';
+import { BOARD, DEFENDER_SCALE, DefenderView, EnemyView, footY, laneDepth, px } from './views.ts';
 
 const STEP = 1 / 60;
+const RAM_X = 392;
 const CARD = { x: 292, y: 82, w: 116, h: 136, gap: 9 };
 const VOLT_HOME = { x: 72, y: 78 };
 
@@ -21,6 +23,13 @@ interface CardView {
   cost: Phaser.GameObjects.Text;
 }
 
+function drawRocket(g: Phaser.GameObjects.Graphics): void {
+  g.fillStyle(0xffa31a).fillTriangle(-11, 40, 11, 40, 0, 78).fillStyle(0xfff3b0).fillTriangle(-6, 40, 6, 40, 0, 60);
+  g.fillStyle(0xc9241b).fillTriangle(-14, 12, -30, 46, -12, 40).fillTriangle(14, 12, 30, 46, 12, 40);
+  g.fillStyle(0xd5dde6).fillRoundedRect(-15, -34, 30, 76, 6).fillStyle(0xaab5c2).fillRect(6, -30, 7, 68);
+  g.fillStyle(0xe0261c).fillTriangle(-15, -30, 15, -30, 0, -70).fillStyle(0x4fc3ff).fillCircle(0, -10, 7);
+}
+
 export class GameScene extends Phaser.Scene {
   private level!: LevelDef;
   private sim!: Sim;
@@ -31,7 +40,8 @@ export class GameScene extends Phaser.Scene {
   private shadows: Phaser.GameObjects.Image[] = [];
   private vacuums: Phaser.GameObjects.Image[] = [];
   private ram: Phaser.GameObjects.Image[] = [];
-  private slotLights: Phaser.GameObjects.Rectangle[] = [];
+  private marks = new Map<Strike, { ring: Phaser.GameObjects.Graphics; rocket: Phaser.GameObjects.Graphics }>();
+  private shout?: Phaser.GameObjects.Text;
   private cards: CardView[] = [];
   private held: DefenderId | 'unplug' | null = null;
   private ghost!: Phaser.GameObjects.Image;
@@ -60,32 +70,28 @@ export class GameScene extends Phaser.Scene {
   init(data: { level: LevelDef }): void {
     this.level = data.level;
     this.sim = new Sim(this.level);
-    for (const m of [this.defenders, this.foes, this.shots, this.volts]) m.clear();
-    this.shadows = []; this.vacuums = []; this.ram = []; this.slotLights = []; this.cards = []; this.pauseUi = [];
+    for (const m of [this.defenders, this.foes, this.shots, this.volts, this.marks]) m.clear();
+    this.shadows = []; this.vacuums = []; this.ram = []; this.cards = []; this.pauseUi = [];
     this.held = null; this.acc = 0; this.clock = 0; this.speed = 1; this.shownVolts = -1;
-    this.started = false; this.paused = false; this.tipped = false;
+    this.started = false; this.paused = false; this.tipped = false; this.shout = undefined;
   }
 
   create(): void {
     music(this, 'mus_game', 0.2);
-    this.add.image(960, 1080, 'board').setOrigin(0.5, 1).setDisplaySize(1920, 950);
+    this.add.image(960, 540, 'board');
     this.add.rectangle(960, 80, 1920, 160, 0x19212c);
     this.add.rectangle(960, 161, 1920, 4, 0x536584);
     this.drawBoard();
     this.tweens.timeScale = 1;
     for (let lane = 0; lane < LANES; lane++) {
-      const y = footY(lane) - 64;
-      // Socket on the deck, then a lane sweeper on the grass beside it.
-      const slot = this.add.graphics();
-      slot.fillStyle(0x291609, 0.48).fillRoundedRect(407, y - 70, 58, 150, 9);
-      slot.fillStyle(0x222a32).fillRoundedRect(406, y - 74, 56, 148, 8);
-      slot.lineStyle(2, 0x8a969d).strokeRoundedRect(406, y - 74, 56, 148, 8);
-      for (const offset of [-68, 62]) slot.fillStyle(0xd2cfbf).fillRoundedRect(418, y + offset, 32, 6, 2);
-      this.slotLights.push(this.add.rectangle(457, y, 4, 92, 0x4fffc3).setRounded(2));
-      this.ram.push(this.add.image(433, y, 'ram').setDisplaySize(124, 42).setAngle(-90).setDepth(laneDepth(lane)));
-      const home = px(this.sim.vacuums[lane].x);
-      this.shadows.push(this.add.image(home, y + 26, 'fx_shadow').setDisplaySize(108, 52).setDepth(laneDepth(lane)));
-      this.vacuums.push(this.add.image(home, y, 'vacuum').setDisplaySize(110, 73).setDepth(laneDepth(lane) + 4));
+      const depth = laneDepth(lane);
+      this.add.image(RAM_X, footY(lane) - 2, 'fx_shadow').setDisplaySize(150, 34).setDepth(depth);
+      this.ram.push(pose(this.add.image(RAM_X, footY(lane), sheetKey('ram', 0)), 'ram').setScale(62 / ART.ram.ppu).setDepth(depth + 1));
+      // The dock stays behind when its roomba leaves.
+      const home = px(this.sim.vacuums[lane].x), y = footY(lane) - 48;
+      pose(this.add.image(home - 6, y - 8, sheetKey('dock', 0)), 'dock').setScale(66 / ART.dock.ppu).setDepth(depth);
+      this.shadows.push(this.add.image(home, y + 12, 'fx_shadow').setDisplaySize(112, 46).setDepth(depth));
+      this.vacuums.push(pose(this.add.image(home, y, sheetKey('vacuum', 0)), 'vacuum').setScale(66 / ART.vacuum.ppu).setDepth(depth + 1));
     }
     this.bits = this.add.particles(0, 0, 'fx_chip', { speed: { min: 80, max: 320 }, angle: { min: 200, max: 340 }, gravityY: 900, lifespan: 550, scale: { start: 1, end: 0.2 }, rotate: { min: 0, max: 360 }, emitting: false }).setDepth(300);
     this.glow = this.add.particles(0, 0, 'fx_dot', { speed: { min: 20, max: 170 }, lifespan: 380, scale: { start: 1, end: 0 }, blendMode: 'ADD', emitting: false }).setDepth(301);
@@ -98,33 +104,23 @@ export class GameScene extends Phaser.Scene {
   // ---------- Setup ----------
 
   private drawBoard(): void {
-    const { x, y, cw, ch } = BOARD;
-    const g = this.add.graphics();
-    // Mowing bands follow the terrain. The placement cursor supplies the strong outline.
-    for (let r = 0; r < LANES; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const bright = (r + c) % 2 === 0;
-        g.fillStyle(bright ? 0xffffaf : 0x1b420f, bright ? 0.095 : 0.075)
-          .fillRect(x + c * cw, y + r * ch, cw, ch);
-      }
-    }
     this.cellMark = this.add.graphics().setDepth(90);
-    this.ghost = this.add.image(0, 0, 'psu').setOrigin(0.5, 1).setAlpha(0.6).setVisible(false).setDepth(290);
+    this.ghost = this.add.image(0, 0, sheetKey('psu', 0)).setAlpha(0.6).setVisible(false).setDepth(290);
   }
 
   private createHud(): void {
     const top = 400;
     const width = 222 + this.level.cards.length * (CARD.w + CARD.gap) + 8;
     panel(this, 10 + width / 2, CARD.y, width, 160, 0x232c39, 0x5b6d85).setDepth(top);
-    this.add.image(VOLT_HOME.x, VOLT_HOME.y, 'volt').setScale(artScale('volt', 92)).setDepth(top + 1);
+    still(this, VOLT_HOME.x, VOLT_HOME.y, 'volt', 92).setDepth(top + 1);
     this.voltText = title(this, 174, 80, '0', 46, '#ffe14d').setDepth(top + 1);
 
     this.level.cards.forEach((id, i) => {
       const root = this.add.container(CARD.x + i * (CARD.w + CARD.gap), CARD.y).setDepth(top + 1);
       const back = this.add.graphics().fillStyle(0xdfe7ef).fillRoundedRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 12)
         .fillStyle(0x9fd8b4).fillRoundedRect(-CARD.w / 2 + 6, -CARD.h / 2 + 6, CARD.w - 12, CARD.h - 40, 8);
-      const pic = this.add.image(0, 28, id).setOrigin(0.5, 1);
-      pic.setScale(Math.min(88 / pic.height, 96 / pic.width));
+      const pic = still(this, 0, -15, id, 88);
+      pic.setScale(Math.min(94 / pic.height, 100 / pic.width));
       const cost = this.add.text(0, 50, String(DEFENDERS[id].cost), { fontFamily: '"Lilita One"', fontSize: 28, color: '#1a222d' }).setOrigin(0.5);
       const key = this.add.text(-CARD.w / 2 + 12, -CARD.h / 2 + 8, String(i + 1), { fontFamily: 'Nunito', fontStyle: '800', fontSize: 17, color: '#1c4a30' });
       const dim = this.add.rectangle(0, 0, CARD.w, CARD.h, 0x0c0f14, 0.45).setRounded(12);
@@ -138,7 +134,7 @@ export class GameScene extends Phaser.Scene {
       this.cards.push({ id, root, shade, dim, ring, cost });
     });
 
-    const unplug = this.add.container(1400, CARD.y, [panel(this, 0, 0, 120, 130, 0x232c39, 0x5b6d85), this.add.image(0, 0, 'plug').setScale(artScale('plug', 96))]).setDepth(top);
+    const unplug = this.add.container(1400, CARD.y, [panel(this, 0, 0, 120, 130, 0x232c39, 0x5b6d85), still(this, 0, 0, 'plug', 96)]).setDepth(top);
     unplug.setSize(120, 130).setInteractive({ useHandCursor: true });
     unplug.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.hold('unplug'); });
     unplug.on('pointerover', () => this.tip('Unplug: removes a component to free its slot (U)')).on('pointerout', () => this.tip(''));
@@ -206,7 +202,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.held = what;
     const key = what === 'unplug' ? 'plug' : what;
-    this.ghost.setTexture(key).setScale(artScale(key, what === 'unplug' ? 90 : previewHeight(what)));
+    pose(this.ghost, key).setScale(what === 'unplug' ? 90 / ART.plug.h : DEFENDER_SCALE(what));
+    if (what === 'unplug') this.ghost.setOrigin(0.5, 1);
     this.moved();
   }
 
@@ -279,27 +276,40 @@ export class GameScene extends Phaser.Scene {
   private draw(dt: number): void {
     this.clock += dt;
     for (const v of this.defenders.values()) v.update(this.clock, dt);
-    for (const v of this.foes.values()) v.update(this.clock, dt);
+    for (const v of this.foes.values()) v.update(this.clock, dt, this.acc);
     const alive = new Set<number>();
     for (const s of this.sim.shots) {
       alive.add(s.uid);
       const img = this.shots.get(s.uid);
       if (!img) continue;
-      img.x = px(s.x);
+      img.x = px(s.x + SHOT_SPEED * this.acc);
       // Keycaps start at the keyboard and curve into the neighbouring lanes.
       img.y += (footY(s.lane) - 74 - img.y) * Math.min(1, dt * 9);
       img.rotation += dt * (s.kind === 'keycap' ? 12 : 3);
     }
     for (const [uid, img] of this.shots) if (!alive.has(uid)) { img.destroy(); this.shots.delete(uid); }
     this.sim.vacuums.forEach((v, i) => {
-      const img = this.vacuums[i];
-      img.setVisible(v.state !== 'gone');
-      this.shadows[i].setVisible(v.state !== 'gone').setX(px(v.x));
-      if (v.state === 'running') { img.x = px(v.x); this.glow.emitParticleAt(img.x - 40, img.y + 10, 1); }
+      const img = this.vacuums[i].setVisible(v.state !== 'gone');
+      this.shadows[i].setVisible(v.state !== 'gone');
+      if (v.state === 'gone') return;
+      const on = v.state === 'running';
+      img.x = this.shadows[i].x = px(v.x);
+      img.y = this.shadows[i].y - 12 + (on ? Math.sin(this.clock * 50) * 1.5 : 0);
+      pose(img, 'vacuum', on ? 'act' : 'idle', this.clock * (on ? 2.5 : 0.35) + i * 0.2);
+      if (on) this.glow.setParticleTint(0xff6a4a).emitParticleAt(img.x - 40, img.y + 6, 1);
     });
-    this.slotLights.forEach((lamp, i) => {
-      lamp.alpha = this.sim.vacuums[i].state === 'ready' ? 0.82 + 0.18 * Math.sin(this.clock * 3 + i) : 1;
+    // RAM glows calmly and panics when somebody gets close.
+    this.ram.forEach((img, i) => {
+      const scared = this.sim.enemies.some((e) => e.air <= 0 && e.x < 2.2 && Math.abs(e.lane - i) <= (ENEMIES[e.id].laneReach ?? 0));
+      pose(img, 'ram', scared ? 'act' : 'idle', this.clock * (scared ? 1.4 : 0.35) + i * 0.13);
     });
+    for (const [s, { ring: g, rocket }] of this.marks) {
+      // The rocket follows the rules clock, so it hits exactly when the damage does, even after a pause.
+      const fall = Phaser.Math.Clamp(1 - s.left / 0.7, 0, 1);
+      rocket.setVisible(fall > 0).setY(-160 + (footY(s.lane) + 100) * fall * fall);
+      const left = Math.max(0, s.left / ROCKET_TIME), r = 34 + 46 * left, flash = Math.sin(this.clock * (10 + 22 * (1 - left))) > 0;
+      g.clear().fillStyle(0xff2a1a, flash ? 0.34 : 0.16).fillEllipse(0, 0, 116, 60).lineStyle(6, 0xff3b26).strokeEllipse(0, 0, r * 2, r).lineStyle(4, 0xffffff, 0.9).lineBetween(-24, 0, 24, 0).lineBetween(0, -13, 0, 13);
+    }
   }
 
   private updateHud(): void {
@@ -378,7 +388,7 @@ export class GameScene extends Phaser.Scene {
         this.defenders.get(e.d.uid)?.fire();
         for (const s of e.shots) {
           const key = s.kind;
-          this.shots.set(s.uid, this.add.image(px(s.x), footY(e.d.lane) - 74, key).setScale(artScale(key, 40)).setDepth(laneDepth(s.lane) + 5));
+          this.shots.set(s.uid, still(this, px(s.x), footY(e.d.lane) - 74, key, 42).setDepth(laneDepth(s.lane) + 5));
         }
         sfx(this, 'shoot', 0.28, 70);
         break;
@@ -423,6 +433,9 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'boss': music(this, 'mus_boss', 0.24); this.time.delayedCall(600, () => { this.banner(`${ENEMIES[e.id].name.toUpperCase()} HAS ENTERED THE CHAT`, '#ff9a3d', 80); if (e.id === 'boss') sfx(this, 'vo_boss', 1); }); break;
       case 'priceHike': this.foes.get(e.e.uid)?.cast(); this.banner('MSRP HIKE! Everything costs 50% more', '#ffd23f', 64); sfx(this, 'alarm', 0.3); break;
+      case 'hologram': this.foes.get(e.e.uid)?.cast(0.4); this.banner('METAVERSE MODE! Nothing can touch him', '#7fd4ff', 64); sfx(this, 'laser', 0.4); break;
+      case 'launch': this.launch(e.e.uid, e.s); break;
+      case 'strike': this.strike(e.s); break;
       case 'drain':
         this.foes.get(e.e.uid)?.cast();
         this.banner(`TRAINING A BIGGER MODEL  -${e.amount} volts`, '#7fd4ff', 64);
@@ -430,7 +443,6 @@ export class GameScene extends Phaser.Scene {
         sfx(this, 'laser', 0.4);
         break;
       case 'vacuum':
-        this.slotLights[e.v.lane].setFillStyle(0xff654a).setScale(1, 0.25);
         sfx(this, 'vacuum', 0.7);
         break;
       case 'win': this.win(); break;
@@ -446,6 +458,35 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: r, scaleY: 0, alpha: 0, duration: 260, ease: 'Quad.in', onComplete: () => r.destroy() });
     }
     sfx(this, 'laser', 0.3, 120);
+  }
+
+  /** Elon Tusk fires at a cell. The mark shows where it lands, so there is time to move or shield. */
+  private launch(uid: number, s: Strike): void {
+    const foe = this.foes.get(uid);
+    foe?.cast();
+    this.banner('RAPID UNSCHEDULED DELIVERY!', '#ff9a3d', 64);
+    sfx(this, 'alarm', 0.35);
+    const rocket = this.add.graphics({ x: px(s.col + 0.5), y: -160 }).setDepth(315).setAngle(180);
+    drawRocket(rocket);
+    this.marks.set(s, { ring: this.add.graphics({ x: px(s.col + 0.5), y: footY(s.lane) - 6 }).setDepth(laneDepth(s.lane)), rocket });
+    const x = foe?.root.x ?? 1700, y = (foe?.root.y ?? 600) - 180;
+    const up = this.add.graphics({ x, y }).setDepth(315);
+    drawRocket(up);
+    this.tweens.add({ targets: up, y: -200, duration: 900, ease: 'Quad.in', onUpdate: () => this.glow.setParticleTint(0xffa040).emitParticleAt(up.x, up.y + 50, 2), onComplete: () => up.destroy() });
+  }
+
+  private strike(s: Strike): void {
+    const mark = this.marks.get(s);
+    mark?.ring.destroy();
+    mark?.rocket.destroy();
+    this.marks.delete(s);
+    const x = px(s.col + 0.5), y = footY(s.lane) - 40;
+    const ring = this.add.circle(x, y, 130, 0xff7a2a, 0.65).setBlendMode(Phaser.BlendModes.ADD).setScale(0.1).setDepth(310);
+    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 420, ease: 'Quad.out', onComplete: () => ring.destroy() });
+    this.glow.setParticleTint(0xffa040).emitParticleAt(x, y, 40);
+    this.bits.setParticleTint(0x5b6572).emitParticleAt(x, y, 20);
+    this.cameras.main.shake(260, 0.008);
+    sfx(this, 'boom', 0.6);
   }
 
   private blast(lane: number, col: number, id: DefenderId): void {
@@ -467,7 +508,7 @@ export class GameScene extends Phaser.Scene {
   private addVolt(v: Volt, from?: DefenderView): void {
     const x = px(v.x), y = BOARD.y + v.lane * BOARD.ch;
     const halo = this.add.image(0, 0, 'fx_dot').setScale(3.4).setTint(0xffe14d).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5);
-    const c = this.add.container(from?.root.x ?? x, from ? from.root.y - 70 : -60, [halo, this.add.image(0, 0, 'volt').setScale(artScale('volt', 74))]).setDepth(350);
+    const c = this.add.container(from?.root.x ?? x, from ? from.root.y - 70 : -60, [halo, still(this, 0, 0, 'volt', 74)]).setDepth(350);
     this.volts.set(v.uid, c);
     if (from) {
       this.tweens.add({ targets: c, x, duration: 500 });
@@ -489,14 +530,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fly(x: number, y: number, tx: number, ty: number, delay: number): void {
-    const img = this.add.image(x, y, 'volt').setScale(artScale('volt', 50)).setDepth(450);
+    const img = still(this, x, y, 'volt', 50).setDepth(450);
     this.tweens.add({ targets: img, x: tx, y: ty, delay, duration: 600, ease: 'Quad.in', onComplete: () => img.destroy() });
   }
 
   private banner(text: string, color: string, size = 100): void {
-    const t = title(this, 960, 480, text, size, color).setDepth(480).setScale(2.2).setAlpha(0);
+    if (this.shout) { this.tweens.killTweensOf(this.shout); this.shout.destroy(); } // one message at a time
+    const t = this.shout = title(this, 960, 480, text, size, color).setDepth(480).setScale(2.2).setAlpha(0);
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 260, ease: 'Quad.in' });
-    this.tweens.add({ targets: t, alpha: 0, delay: 2000, duration: 400, onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, alpha: 0, delay: 2000, duration: 400, onComplete: () => { t.destroy(); if (this.shout === t) this.shout = undefined; } });
   }
 
   // ---------- End of level ----------
@@ -514,10 +556,11 @@ export class GameScene extends Phaser.Scene {
       const card = this.level.unlock;
       title(this, 960, 170, card ? 'NEW HARDWARE!' : 'YOUR RAM IS SAFE', 100, '#7dff6b').setDepth(601);
       const key = card ?? 'ram';
-      const pic = this.add.image(960, 640, key).setOrigin(0.5, 1).setScale(0).setDepth(602);
+      const size = key === 'ram' ? 170 : 330;
+      const pic = still(this, 960, 460, key, size).setScale(0).setDepth(602);
       const shine = this.add.image(960, 460, 'fx_dot').setScale(22).setTint(0xffe14d).setAlpha(0.35).setBlendMode(Phaser.BlendModes.ADD).setDepth(601);
       this.tweens.add({ targets: shine, scale: 26, duration: 900, yoyo: true, repeat: -1 });
-      this.tweens.add({ targets: pic, scale: artScale(key, 360), duration: 500, ease: 'Back.out' });
+      this.tweens.add({ targets: pic, scale: size / ART[key].h, duration: 500, ease: 'Back.out' });
       title(this, 960, 700, card ? DEFENDERS[card].name : 'The bubble has burst. For now.', 60, '#ffd23f').setDepth(601);
       body(this, 960, 770, card ? DEFENDERS[card].blurb : 'Endless mode is unlocked. The line must go up.', 32).setDepth(601);
       if (next) button(this, 960, 890, 420, 104, 'NEXT LEVEL', () => this.scene.start('game', { level: next }), 0x2fa84f, 48).setDepth(601);
