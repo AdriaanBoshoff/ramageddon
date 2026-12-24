@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="340" viewBox="0 0 500 170">
+  <defs>
+    <linearGradient id="rgb">
+      <stop stop-color="#ff397d"/><stop offset=".18" stop-color="#ff942e"/><stop offset=".32" stop-color="#fffb57"/>
+      <stop offset=".48" stop-color="#54ff88"/><stop offset=".64" stop-color="#22faff"/><stop offset=".8" stop-color="#6471ff"/><stop offset="1" stop-color="#fd47ee"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".22" y2="1">
+      <stop stop-color="#a7bdd9"/><stop offset=".12" stop-color="#576581"/><stop offset=".44" stop-color="#273650"/>
+      <stop offset=".7" stop-color="#141c30"/><stop offset=".96" stop-color="#303953"/><stop offset="1" stop-color="#090f22"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#b96515"/><stop offset=".46" stop-color="#ffcf4b"/><stop offset=".72" stop-color="#fff6a4"/><stop offset="1" stop-color="#ec9416"/>
+    </linearGradient>
+    <pattern id="pins" width="10" height="22" patternUnits="userSpaceOnUse" y="140">
+      <rect width="8" height="22" rx="1" fill="url(#gold)"/>
+    </pattern>
+    <radialGradient id="eye" cx=".65" cy=".3" r=".7">
+      <stop stop-color="white"/><stop offset=".7" stop-color="#f1fcff"/><stop offset="1" stop-color="#91a8d0"/>
+    </radialGradient>
+    <g id="wing">
+      <path fill="#0a1020" d="M14 49H152L176 116H28V94H14Z"/>
+      <path fill="url(#metal)" stroke="#536282" stroke-width="2" d="M14 46H45L85 119H18V94H12V58Z M64 46H95L135 119H104Z M114 46H145L182 119H154Z"/>
+      <path d="M46 49L83 116M96 49L133 116M146 49L181 116" stroke="#9aafcd" stroke-width="3"/>
+      <path d="M31 58H41L61 94H51Z" fill="#091020"/>
+      <circle cx="33" cy="109" r="6" fill="#050915" stroke="#7b8aac" stroke-width="2"/>
+    </g>
+    <g id="lid">
+      <ellipse rx="27" ry="29" fill="url(#eye)" stroke="#080d19" stroke-width="5"/>
+      <ellipse cx="7" cy="4" rx="15" ry="19" fill="#4199d5"/>
+      <ellipse cx="9" cy="2" rx="12" ry="16" fill="#060d22"/>
+      <circle cx="14" cy="6" r="5" fill="white"/>
+      <path d="M-29 0Q-26-35 1-30Q24-29 29-5Z" fill="url(#metal)" stroke="#080d19" stroke-width="5"/>
+      <path d="M-22-31Q-9-43 3-39" fill="none" stroke="#12172d" stroke-width="8" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <!-- PCB with end latches and an offset key between the contact banks. -->
+  <path d="M19 41H481V95Q466 101 481 108V137H473V163H243V151Q237 142 231 151V163H27V137H19V108Q34 101 19 95Z" fill="#06584e" stroke="#080e20" stroke-width="6" stroke-linejoin="round"/>
+  <path fill="url(#pins)" d="M30 140H229V162H30ZM250 140H469V162H250Z"/>
+  <path d="M10 54V30L38 7H462L490 30V54Z" fill="url(#rgb)" stroke="#101830" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M21 31L42 14H458L478 31L450 22H50Z" fill="white" opacity=".72"/>
+  <path d="M8 92V39H155L172 29H328L345 39H492V92H485V131H15V92Z" stroke="#090e20" stroke-width="8" fill="url(#metal)" stroke-linejoin="round"/>
+  <path d="M11 41H155L172 31H328L345 41H489" stroke="url(#rgb)" stroke-width="5" fill="none"/>
+  <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(500 0) scale(-1 1)"/>
+  <use xlink:href="#lid" x="213" y="80"/><use xlink:href="#lid" x="287" y="80"/>
+  <g fill="#ff7795"><ellipse cx="192" cy="108" rx="12" ry="6"/><ellipse cx="308" cy="108" rx="12" ry="6"/></g>
+  <path d="M231 107Q250 115 269 107Q252 141 231 107Z" fill="#ff7795" stroke="#080e20" stroke-width="5" stroke-linejoin="round"/>
+</svg>
