@@ -51,6 +51,9 @@ export function botThink(sim: Sim): void {
     if (has('aio') && !sim.defenders.some((d) => d.id === 'aio' && d.lane === lane) && power[lane] >= 1) options.push('aio');
     options.push('mouse');
     for (const id of options) for (let col = 2; col < 7; col++) if (!sim.at(lane, col) && sim.place(id, lane, col)) return;
+    // The lane is as full as it gets, so make its weakest gun better.
+    const guns = sim.defenders.filter((d) => d.lane === lane && (DEFENDERS[d.id].shoot || DEFENDERS[d.id].beam)).sort((a, b) => a.level - b.level);
+    if (guns.length >= 4 && guns.some((d) => sim.upgrade(d.lane, d.col))) return;
     if (threat[lane] > 0) break;
   }
 }

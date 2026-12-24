@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFENDERS, LANES, LEVELS } from '../src/sim/data.ts';
+import { DEFENDERS, ENEMIES, LANES, LEVELS } from '../src/sim/data.ts';
 import type { DefenderId, EnemyId, LevelDef } from '../src/sim/data.ts';
 import { Sim } from '../src/sim/sim.ts';
 import type { Enemy, SimEvent } from '../src/sim/sim.ts';
@@ -81,6 +81,58 @@ test('parachutists cannot be hit in the air', () => {
 test('a bulldozer flattens a wall at once', () => {
   const s = make(); put(s, 'heatsink', 0, 5); spawn(s, 'bulldozer', 0, 6.2);
   run(s, 3); assert.equal(s.at(0, 5), undefined);
+});
+
+test('a blue screen destroys a bulldozer', () => {
+  const s = make(); put(s, 'bsod', 0, 3); run(s, 12.1);
+  const e = spawn(s, 'bulldozer', 0, 4.4); run(s, 4);
+  assert.ok(e.hp <= 0 && !s.at(0, 3));
+});
+
+test('an upgrade costs volts, repairs, and stops at level 3', () => {
+  const s = make(); put(s, 'mouse', 0, 0); const d = s.at(0, 0)!; d.hp = 10;
+  const before = s.volts;
+  assert.ok(s.upgrade(0, 0)); assert.equal(before - s.volts, 125); assert.equal(d.hp, d.maxHp); assert.equal(d.level, 2);
+  assert.ok(s.upgrade(0, 0)); assert.equal(s.upgrade(0, 0), false); assert.equal(s.upgrade(1, 1), false);
+  s.volts = 0; assert.equal(s.upgradeEnergy(), false, 'no volts');
+});
+
+test('every weapon hits harder at each level', () => {
+  for (const id of ['mouse', 'aio', 'gpu', 'keyboard'] as const) {
+    const dealt = [1, 2, 3].map((level) => {
+      const s = make(); put(s, id, 0, 0); for (let l = 1; l < level; l++) assert.ok(s.upgrade(0, 0));
+      const e = spawn(s, 'boss', 0, 8); run(s, 8); return ENEMIES.boss.hp - e.hp;
+    });
+    assert.ok(dealt[0] > 0 && dealt[1] > dealt[0] && dealt[2] > dealt[1], `${id} ${dealt}`);
+  }
+});
+
+test('an upgraded wall holds a bulldozer back for a while', () => {
+  const s = make(); put(s, 'heatsink', 0, 5); assert.ok(s.upgrade(0, 5));
+  const e = spawn(s, 'bulldozer', 0, 6.2);
+  run(s, 5); assert.ok(s.at(0, 5) && e.x > 5.5); run(s, 6); assert.equal(s.at(0, 5), undefined);
+});
+
+test('a level 3 blue screen reboots after it goes off', () => {
+  const s = make(); put(s, 'bsod', 0, 3); s.upgrade(0, 3); s.upgrade(0, 3); run(s, 12.1);
+  spawn(s, 'vault', 0, 4); assert.ok(run(s, 3).some((e) => e.t === 'enemyDead'));
+  const d = s.at(0, 3)!; assert.equal(d.armed, false); run(s, 12); assert.equal(d.armed, true);
+});
+
+test('level 3 coolant splashes, a level 3 energy drink reaches 5x5', () => {
+  const s = make(); const foes = [6, 6.4].map((x) => spawn(s, 'vault', 0, x)); put(s, 'aio', 0, 0); s.upgrade(0, 0); s.upgrade(0, 0);
+  run(s, 2.5); assert.ok(foes.every((f) => f.slow > 0));
+  const b = make(); assert.ok(b.upgradeEnergy() && b.upgradeEnergy() && !b.upgradeEnergy());
+  const far = spawn(b, 'vault', 4, 6.3); put(b, 'energy', 2, 4); run(b, 1.5); assert.ok(far.hp <= 0);
+});
+
+test('a price hike also applies to upgrades', () => {
+  const s = make(); s.hike = 5; assert.equal(s.upgradeCost('gpu', 1), 450);
+});
+
+test('enemies only get tougher late in endless mode', () => {
+  const hp = (level: LevelDef, wave: number) => (new Sim(level, 1) as unknown as { spawn(i: EnemyId, l: number, w: number): Enemy }).spawn('vault', 0, wave).hp;
+  assert.equal(hp(lab, 29), 200); assert.ok(hp(lab, 60) > hp(lab, 30) && hp(lab, 30) > 200); assert.equal(hp(LEVELS[5], 60), 200);
 });
 
 test('Jensen Wrong raises prices, and they drop again', () => {

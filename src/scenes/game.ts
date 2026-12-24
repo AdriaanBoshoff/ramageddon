@@ -1,18 +1,20 @@
 import Phaser from 'phaser';
 import { music, sfx, toggleMute } from '../audio.ts';
 import { save, store } from '../save.ts';
-import { COLS, DEFENDERS, ENEMIES, LANES, LEVELS } from '../sim/data.ts';
+import { COLS, DEFENDERS, ENEMIES, LANES, LEVELS, MAX_LEVEL, TOUGHER_AFTER } from '../sim/data.ts';
 import type { DefenderId, LevelDef } from '../sim/data.ts';
 import { ROCKET_TIME, SHOT_SPEED, Sim } from '../sim/sim.ts';
 import type { SimEvent, Strike, Volt } from '../sim/sim.ts';
 import { body, button, panel, title } from '../ui.ts';
 import { ART, pose, sheetKey, still } from './sprites.ts';
-import { BOARD, DEFENDER_SCALE, DefenderView, EnemyView, footY, laneDepth, px } from './views.ts';
+import { BOARD, DEFENDER_SCALE, DefenderView, EnemyView, LEVEL_COLORS, skinOf, footY, laneDepth, px } from './views.ts';
 
 const STEP = 1 / 60;
 const RAM_X = 392;
 const CARD = { x: 292, y: 82, w: 116, h: 136, gap: 9 };
 const VOLT_HOME = { x: 72, y: 78 };
+
+type Tool = DefenderId | 'unplug' | 'upgrade';
 
 interface CardView {
   id: DefenderId;
@@ -21,6 +23,8 @@ interface CardView {
   dim: Phaser.GameObjects.Rectangle;
   ring: Phaser.GameObjects.Graphics;
   cost: Phaser.GameObjects.Text;
+  level: Phaser.GameObjects.Graphics;
+  pic: Phaser.GameObjects.Image;
 }
 
 function drawRocket(g: Phaser.GameObjects.Graphics): void {
@@ -43,9 +47,10 @@ export class GameScene extends Phaser.Scene {
   private marks = new Map<Strike, { ring: Phaser.GameObjects.Graphics; rocket: Phaser.GameObjects.Graphics }>();
   private shout?: Phaser.GameObjects.Text;
   private cards: CardView[] = [];
-  private held: DefenderId | 'unplug' | null = null;
+  private held: Tool | null = null;
   private ghost!: Phaser.GameObjects.Image;
   private cellMark!: Phaser.GameObjects.Graphics;
+  private price!: Phaser.GameObjects.Text;
   private voltText!: Phaser.GameObjects.Text;
   private shownVolts = -1;
   private progress!: Phaser.GameObjects.Graphics;
@@ -106,6 +111,7 @@ export class GameScene extends Phaser.Scene {
   private drawBoard(): void {
     this.cellMark = this.add.graphics().setDepth(90);
     this.ghost = this.add.image(0, 0, sheetKey('psu', 0)).setAlpha(0.6).setVisible(false).setDepth(290);
+    this.price = title(this, 0, 0, '', 34).setDepth(330).setVisible(false);
   }
 
   private createHud(): void {
@@ -126,16 +132,22 @@ export class GameScene extends Phaser.Scene {
       const dim = this.add.rectangle(0, 0, CARD.w, CARD.h, 0x0c0f14, 0.45).setRounded(12);
       const shade = this.add.rectangle(0, -CARD.h / 2, CARD.w, CARD.h, 0x0c0f14, 0.55).setOrigin(0.5, 0);
       const ring = this.add.graphics().lineStyle(6, 0xffe14d).strokeRoundedRect(-CARD.w / 2, -CARD.h / 2, CARD.w, CARD.h, 12).setVisible(false);
-      root.add([back, pic, cost, key, dim, shade, ring]);
+      const level = this.add.graphics({ x: CARD.w / 2 - 14, y: -CARD.h / 2 + 14 });
+      root.add([back, pic, cost, key, dim, shade, ring, level]);
       root.setSize(CARD.w, CARD.h).setInteractive({ useHandCursor: true });
-      root.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.hold(id); });
-      root.on('pointerover', () => this.tip(`${DEFENDERS[id].name}: ${DEFENDERS[id].blurb}`));
+      root.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); if (this.held === 'upgrade') this.upgradeCard(id); else this.hold(id); });
+      root.on('pointerover', () => this.tip(this.held === 'upgrade' ? this.cardUpgradeText(id) : `${DEFENDERS[id].name}: ${DEFENDERS[id].blurb}`));
       root.on('pointerout', () => this.tip(''));
-      this.cards.push({ id, root, shade, dim, ring, cost });
+      this.cards.push({ id, root, shade, dim, ring, cost, level, pic });
     });
 
-    const unplug = this.add.container(1400, CARD.y, [panel(this, 0, 0, 120, 130, 0x232c39, 0x5b6d85), still(this, 0, 0, 'plug', 96)]).setDepth(top);
-    unplug.setSize(120, 130).setInteractive({ useHandCursor: true });
+    const upgrade = this.add.container(1304, CARD.y, [panel(this, 0, 0, 104, 130, 0x232c39, 0x5b6d85), this.add.image(0, 0, 'fx_up')]).setDepth(top);
+    upgrade.setSize(104, 130).setInteractive({ useHandCursor: true });
+    upgrade.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.hold('upgrade'); });
+    upgrade.on('pointerover', () => this.tip('Upgrade: makes a component on the lawn stronger and repairs it (E). Energy Drinks are upgraded on their card.')).on('pointerout', () => this.tip(''));
+
+    const unplug = this.add.container(1416, CARD.y, [panel(this, 0, 0, 104, 130, 0x232c39, 0x5b6d85), still(this, 0, 0, 'plug', 88)]).setDepth(top);
+    unplug.setSize(104, 130).setInteractive({ useHandCursor: true });
     unplug.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => { ev.stopPropagation(); this.hold('unplug'); });
     unplug.on('pointerover', () => this.tip('Unplug: removes a component to free its slot (U)')).on('pointerout', () => this.tip(''));
 
@@ -169,6 +181,7 @@ export class GameScene extends Phaser.Scene {
       const card = this.level.cards[Number(e.key) - 1];
       if (card) this.hold(card);
       else if (e.key === 'u' || e.key === 'U') this.hold('unplug');
+      else if (e.key === 'e' || e.key === 'E') this.hold('upgrade');
       else if (e.key === 'Escape') { if (this.held) this.drop(); else this.setPaused(!this.paused); }
       else if (e.key === 'p' || e.key === 'P') this.setPaused(!this.paused);
     });
@@ -191,23 +204,60 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- Player input ----------
 
-  private hold(what: DefenderId | 'unplug'): void {
+  private hold(what: Tool): void {
     if (this.sim.over || this.paused) return;
     if (this.held === what) return this.drop();
-    if (what !== 'unplug' && !this.sim.canAfford(what)) {
+    if (what !== 'unplug' && what !== 'upgrade' && !this.sim.canAfford(what)) {
       sfx(this, 'unplug', 0.3);
       const card = this.cards.find((c) => c.id === what)!;
       this.tweens.add({ targets: card.root, angle: { from: -4, to: 4 }, duration: 50, yoyo: true, repeat: 2, onComplete: () => card.root.setAngle(0) });
       return;
     }
     this.held = what;
-    const key = what === 'unplug' ? 'plug' : what;
-    pose(this.ghost, key).setScale(what === 'unplug' ? 90 / ART.plug.h : DEFENDER_SCALE(what));
-    if (what === 'unplug') this.ghost.setOrigin(0.5, 1);
+    if (what === 'upgrade') this.ghost.setTexture('fx_up').setOrigin(0.5, 1).setScale(0.8);
+    else {
+      const skin = what === 'unplug' ? 'plug' : skinOf(what, what === 'energy' ? this.sim.energyLevel : 1);
+      pose(this.ghost, skin).setScale(what === 'unplug' ? 90 / ART.plug.h : DEFENDER_SCALE(skin));
+      if (what === 'unplug') this.ghost.setOrigin(0.5, 1);
+    }
     this.moved();
   }
 
-  private drop(): void { this.held = null; this.moved(); }
+  private drop(): void {
+    if (this.held === 'upgrade') this.tip('');
+    this.held = null;
+    this.moved();
+  }
+
+  private cardUpgradeText(id: DefenderId): string {
+    if (id !== 'energy') return `Click a ${DEFENDERS[id].name} on the lawn to upgrade it.`;
+    const level = this.sim.energyLevel, cost = this.sim.upgradeCost(id, level);
+    return cost === null ? 'Energy Drink: highest level' : `Energy Drink level ${level + 1}: ${DEFENDERS[id].upgrades[level - 1].text} (${cost} volts)`;
+  }
+
+  private upgradeCard(id: DefenderId): void {
+    if (id !== 'energy' || !this.sim.upgradeEnergy()) sfx(this, 'unplug', 0.3);
+    this.tip(this.cardUpgradeText(id));
+  }
+
+  /** Marks everything that can be upgraded now, and shows price and effect for the one under the pointer. */
+  private showUpgrades(at: { lane: number; col: number } | null): void {
+    const s = this.sim;
+    for (const d of s.defenders) {
+      const cost = s.upgradeCost(d.id, d.level);
+      if (cost !== null && cost <= s.volts && !DEFENDERS[d.id].bomb) this.cellMark.fillStyle(LEVEL_COLORS[d.level + 1], 0.22).fillRoundedRect(px(d.col) + 5, BOARD.y + d.lane * BOARD.ch + 5, BOARD.cw - 10, BOARD.ch - 10, 14);
+    }
+    const p = this.input.activePointer;
+    this.ghost.setPosition(p.worldX + 34, p.worldY + 20);
+    const d = at && s.at(at.lane, at.col);
+    if (!at) return;
+    if (!d || DEFENDERS[d.id].bomb) { this.tip('Click a component to upgrade it. Right-click or Esc when you are done.'); return; }
+    const cost = s.upgradeCost(d.id, d.level), { name, upgrades } = DEFENDERS[d.id];
+    const ok = cost !== null && cost <= s.volts;
+    this.tip(cost === null ? `${name}: highest level` : `${name} level ${d.level + 1}: ${upgrades[d.level - 1].text}. Also repairs it.`);
+    this.price.setText(cost === null ? 'MAX' : String(cost)).setColor(ok ? '#ffe14d' : cost === null ? '#ffc933' : '#ff7a6b').setPosition(px(d.col + 0.5), footY(d.lane) - 150).setVisible(true);
+    this.cellMark.lineStyle(5, ok ? 0xb9ff8a : 0xff6b5e).strokeRoundedRect(px(d.col) + 5, BOARD.y + d.lane * BOARD.ch + 5, BOARD.cw - 10, BOARD.ch - 10, 14);
+  }
 
   private cell(): { lane: number; col: number } | null {
     const p = this.input.activePointer;
@@ -223,10 +273,12 @@ export class GameScene extends Phaser.Scene {
     for (const [uid, c] of this.volts) if (Phaser.Math.Distance.Between(c.x, c.y, p.worldX, p.worldY) < 62) this.sim.collect(uid);
 
     this.cellMark.clear();
+    this.price.setVisible(false);
     const at = this.cell();
     this.ghost.setVisible(!!this.held);
     this.cards.forEach((c) => c.ring.setVisible(this.held === c.id));
     if (!this.held) return;
+    if (this.held === 'upgrade') return this.showUpgrades(at);
     if (!at) { this.ghost.setPosition(p.worldX, p.worldY + 50); return; }
     const used = !!this.sim.at(at.lane, at.col);
     const ok = this.held === 'unplug' ? used : !used;
@@ -238,6 +290,10 @@ export class GameScene extends Phaser.Scene {
   private use(): void {
     const at = this.cell();
     if (!at) return this.drop();
+    if (this.held === 'upgrade') { // stays in hand, so several can be upgraded in a row
+      if (!this.sim.upgrade(at.lane, at.col) && this.sim.at(at.lane, at.col)) sfx(this, 'unplug', 0.3);
+      return this.moved();
+    }
     const done = this.held === 'unplug' ? this.sim.remove(at.lane, at.col) : this.sim.place(this.held as DefenderId, at.lane, at.col);
     if (done) this.drop();
   }
@@ -270,6 +326,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (!this.paused) this.draw(dt * this.speed);
+    if (this.held === 'upgrade') this.moved(); // volts change while the pointer is still
     this.updateHud();
   }
 
@@ -314,7 +371,7 @@ export class GameScene extends Phaser.Scene {
 
   private updateHud(): void {
     const s = this.sim;
-    if (this.shownVolts !== s.volts) { this.shownVolts = s.volts; this.voltText.setText(String(s.volts)); }
+    if (this.shownVolts !== s.volts) { this.shownVolts = s.volts; this.voltText.setText(String(s.volts)).setFontSize(s.volts > 9999 ? 34 : 46); }
     for (const c of this.cards) {
       const cost = s.cost(c.id);
       c.dim.setVisible(s.volts < cost || s.cooldown[c.id] > 0);
@@ -383,16 +440,28 @@ export class GameScene extends Phaser.Scene {
         if (e.t === 'removed') sfx(this, 'unplug', 0.5);
         break;
       }
+      case 'upgraded':
+        if (e.d) {
+          this.defenders.get(e.d.uid)?.upgrade();
+          this.glow.setParticleTint(LEVEL_COLORS[e.d.level]).emitParticleAt(px(e.d.col + 0.5), footY(e.d.lane) - 60, 26);
+        } else {
+          const { level, pic } = this.cards.find((c) => c.id === e.id)!;
+          pose(pic, skinOf(e.id, this.sim.energyLevel)).setOrigin(0.5).setScale(Math.min(94 / pic.height, 100 / pic.width));
+          level.clear().fillStyle(LEVEL_COLORS[this.sim.energyLevel]).fillCircle(0, 0, 15).lineStyle(4, 0x10151c);
+          for (let i = 0; i < this.sim.energyLevel - 1; i++) level.beginPath().moveTo(-7, 5 - i * 7).lineTo(0, -1 - i * 7).lineTo(7, 5 - i * 7).strokePath();
+        }
+        sfx(this, 'volt', 0.6, 0);
+        break;
       case 'armed': this.glow.setParticleTint(0x4aa3ff).emitParticleAt(px(e.d.col + 0.5), footY(e.d.lane) - 40, 12); break;
       case 'fire':
         this.defenders.get(e.d.uid)?.fire();
         for (const s of e.shots) {
           const key = s.kind;
-          this.shots.set(s.uid, still(this, px(s.x), footY(e.d.lane) - 74, key, 42).setDepth(laneDepth(s.lane) + 5));
+          this.shots.set(s.uid, still(this, px(s.x), footY(e.d.lane) - 74, key, 42 + (e.d.level - 1) * 12).setDepth(laneDepth(s.lane) + 5));
         }
         sfx(this, 'shoot', 0.28, 70);
         break;
-      case 'beam': this.beam(e.d.uid, e.d.lane, e.d.col); break;
+      case 'beam': this.beam(e.d.uid, e.d.lane, e.d.col, e.d.level); break;
       case 'hit': {
         this.foes.get(e.e.uid)?.hit();
         if (e.kind === 'blast') break;
@@ -420,7 +489,7 @@ export class GameScene extends Phaser.Scene {
         if (boss) { this.cameras.main.shake(900, 0.012); sfx(this, 'boom', 0.9); music(this, 'mus_game', 0.2); }
         break;
       }
-      case 'blast': this.blast(e.lane, e.col, e.id); break;
+      case 'blast': this.blast(e.lane, e.col, e.id, e.level); break;
       case 'volt': this.addVolt(e.v, e.from ? this.defenders.get(e.from.uid) : undefined); break;
       case 'voltGone': this.removeVolt(e.v, e.collected); break;
       case 'waveWarning':
@@ -430,6 +499,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'wave':
         if (this.level.endless && e.number > save.bestWave) store({ bestWave: e.number });
+        if (this.level.endless && e.number === TOUGHER_AFTER + 1) this.banner('VALUATIONS ARE UP! Enemies get tougher every wave', '#ff9a3d', 64);
         break;
       case 'boss': music(this, 'mus_boss', 0.24); this.time.delayedCall(600, () => { this.banner(`${ENEMIES[e.id].name.toUpperCase()} HAS ENTERED THE CHAT`, '#ff9a3d', 80); if (e.id === 'boss') sfx(this, 'vo_boss', 1); }); break;
       case 'priceHike': this.foes.get(e.e.uid)?.cast(); this.banner('MSRP HIKE! Everything costs 50% more', '#ffd23f', 64); sfx(this, 'alarm', 0.3); break;
@@ -450,11 +520,12 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private beam(uid: number, lane: number, col: number): void {
+  private beam(uid: number, lane: number, col: number, level: number): void {
     this.defenders.get(uid)?.fire();
-    const x = px(col + 0.5) + 44, y = footY(lane) - 82, end = px(COLS) + 160;
+    // The upgraded cards hold their guns lower and further out.
+    const x = px(col + 0.5) + (level > 1 ? 74 : 44), y = footY(lane) - (level > 1 ? 68 : 82), end = px(COLS) + 160;
     for (const [w, color, alpha] of [[30, 0xff5a1f, 0.45], [14, 0xffb347, 0.9], [5, 0xffffff, 1]] as const) {
-      const r = this.add.rectangle(x, y, end - x, w, color, alpha).setOrigin(0, 0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(laneDepth(lane) + 6);
+      const r = this.add.rectangle(x, y, end - x, w * (0.6 + level * 0.4), color, alpha).setOrigin(0, 0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(laneDepth(lane) + 6);
       this.tweens.add({ targets: r, scaleY: 0, alpha: 0, duration: 260, ease: 'Quad.in', onComplete: () => r.destroy() });
     }
     sfx(this, 'laser', 0.3, 120);
@@ -489,11 +560,11 @@ export class GameScene extends Phaser.Scene {
     sfx(this, 'boom', 0.6);
   }
 
-  private blast(lane: number, col: number, id: DefenderId): void {
+  private blast(lane: number, col: number, id: DefenderId, level: number): void {
     const x = px(col + 0.5), y = footY(lane) - 60;
     const blue = id === 'bsod';
     const color = blue ? 0x3d8bff : 0x9dff3d;
-    const size = blue ? 150 : 270;
+    const size = blue ? 150 : level === MAX_LEVEL ? 420 : 270;
     const ring = this.add.circle(x, y, size, color, 0.55).setBlendMode(Phaser.BlendModes.ADD).setScale(0.1).setDepth(310);
     this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 420, ease: 'Quad.out', onComplete: () => ring.destroy() });
     this.glow.setParticleTint(color).emitParticleAt(x, y, 40);

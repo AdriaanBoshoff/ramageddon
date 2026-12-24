@@ -31,16 +31,22 @@ with boss portraits, tutorial hints, pause, 2x speed, saved progress, sound and 
 
 Checked on the date above:
 
-- `npm test`: 18 of 18 pass. `npm run build` passes, including the type check.
-- A bot played levels 1 to 7 in the real game scene without errors. It won 1 to 6 and lost 7. Endless mode ran for 10 waves.
+- `npm test`: 26 of 26 pass. `npm run build` passes, including the type check.
+- A bot played levels 1 to 7 in the real game scene without errors. After the upgrades and new models it played 1, 3, 5, 6, 7 and 25 endless waves
+  with a fully upgraded lawn, again without errors.
 - Every character, damage state and boss ability was looked at in screenshots, as were the win and lose screens.
-- Bot win rates from `npm run balance 80`: levels 1 to 3 100%, 4 89%, 5 65%, 6 64%, 7 41%. Endless shows 0% because it cannot be won.
+- Bot win rates from `npm run balance 80`: levels 1 to 3 98 to 100%. With `npm run balance 60`: 4 98%, 5 78%, 6 72%, 7 52%.
+  That is after the user asked for shorter recharges: Chonk Sink 15 s, Blue Screen 12 s, Liquid Cooler 5 s. Endless shows 0% because it cannot be won.
   The bot is a mediocre player, so use these numbers to compare changes.
+
+- Upgrades were bought with real clicks in the game: lawn, card, level cap, repair, and a wall holding a bulldozer.
+- `npm run endless 16`: the typical game ends at wave 33 without upgrades and 62 with them. The user got stuck at wave 42 before upgrades existed.
 
 Not checked:
 
 - **Nobody has reported on the audio.** The agent that made it cannot hear. The new bosses reuse existing sounds.
 - Smoothness on a real screen: the preview pane was throttled, so motion was checked frame by frame.
+- How much easier upgrades make the story levels for a human. The balance bot rarely buys them.
 - The unplug tool with a real click, touch screens, and balance with human players.
 
 ## Things that are easy to get wrong
@@ -54,6 +60,12 @@ Not checked:
   visuals and sound. Put new rules in `sim.ts` and new effects in `game.ts`.
 - Phaser 4 differs from most Phaser 3 examples online. Look things up in `node_modules/phaser/skills/`.
 - Phaser reuses scene objects. Reset per-game state in `GameScene.init()`, not in the constructor.
+- Every defender level is its own model (`tools/art/upgrades.py`) and sprite sheet, named `gpu`, `gpu2`, `gpu3`. `skinOf` in `views.ts` picks it.
+  The user asked for new models, not resized ones.
+- Upgrades are data: `upgrades` in `data.ts`, added up by `perks(id, level)`. A field that a level leaves out keeps its earlier value.
+  The energy drink explodes at once, so its card has the level (`sim.energyLevel`), not the can.
+- Endless enemies gain 3% health per wave after wave 30 (`TOUGHER_BY`). Without that, a fully upgraded lawn never loses.
+  Compare enemy health with `e.maxHp`, not with `ENEMIES[id].hp`.
 - Pausing stops the simulation, but not Phaser tweens or `time.delayedCall`.
 - Characters are sprite sheets. Animation names: `walk`, `eat`, `special`, `idle`, `act`; `_d` means damaged, `_w` wrecked (heatsink only).
   All sheets share one foot position per character, stored as `ox`/`oy` in `src/art.json`, so states can be swapped without jumps.

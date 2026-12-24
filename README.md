@@ -8,8 +8,15 @@ Built with Phaser 4, TypeScript and Vite. No accounts, servers or paid services.
     npm run build      # static site in dist/ (works on itch.io or any web host)
     npm test           # rules tests
     npm run balance    # a bot plays every level and prints win rates
+    npm run endless    # a stronger bot plays endless mode with and without upgrades
 
-**Controls:** click a card or press 1-8, then click a slot. Touch volts to collect them. U unplugs, right-click or Esc cancels, P pauses.
+**Controls:** click a card or press 1-8, then click a slot. Touch volts to collect them. E upgrades, U unplugs, right-click or Esc cancels, P pauses.
+
+**Upgrades:** pick the green arrow (or press E) and click a component. It has three levels, and each upgrade also repairs it.
+The tool stays in your hand until you right-click or press Esc. Energy Drinks are upgraded by clicking their card with the tool.
+Upgrades last until the level ends.
+
+**Bulldozers:** a Blue Screen that has finished booting destroys one. An upgraded Chonk Sink holds one back for 6 to 10 seconds.
 
 **Testing shortcuts:** `?level=7` opens a level directly, `?unlock` opens all levels.
 
@@ -32,8 +39,9 @@ Every picture is a 3D model built by code and rendered with Blender 5.3. No imag
 | --- | --- |
 | `kit.py` | Shapes, materials, faces, camera and lights |
 | `people.py`, `machines.py`, `parts.py`, `house.py` | Humans, bulldozer and data center, defenders and props, the map |
+| `upgrades.py` | Level 2 and 3 of every defender, such as `gpu2` and `gpu3` |
 | `try.py` | Quick look at single poses, such as `tusk:.5:attack:hurt` |
-| `render.py` | Renders all animation frames to `art/raw/frames` (about 10 minutes). Add `-- jensen` to do one character. |
+| `render.py` | Renders all animation frames to `art/raw/frames` (about 20 minutes). Add `-- jensen` to do one character. |
 | `pack.py` | Packs the frames into `public/assets/img` and writes `src/art.json`. Needs Python with Pillow. |
 
     blender -b --factory-startup -P tools/art/render.py -- jensen

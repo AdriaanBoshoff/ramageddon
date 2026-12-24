@@ -33,6 +33,11 @@ export class BootScene extends Phaser.Scene {
       const spikes = [[4, 24, 16], [22, 40, 34], [44, 26, 22], [60, 44, 40], [86, 34, 28], [98, 20, 16]];
       for (const [x, w, h] of spikes) g.fillStyle(0xbfeaff, 0.92).fillTriangle(x, 46, x + w / 2, 46, x + w * 0.3, 46 - h).fillStyle(0x7cc8f5, 0.92).fillTriangle(x + w * 0.3, 46 - h, x + w / 2, 46, x + w * 0.24, 46);
     });
+    bake('fx_up', 84, 92, () => {
+      const arrow = (d: number, color: number) => g.fillStyle(color).fillTriangle(42, 2 + d, 4 + d, 44, 80 - d, 44).fillRect(24 + d, 40, 36 - d * 2, 48 - d);
+      arrow(0, 0x10151c); arrow(6, 0x2fa84f);
+      g.fillStyle(0x7dff6b).fillTriangle(42, 9, 14, 41, 42, 41).fillRect(30, 41, 9, 41);
+    });
     g.destroy();
 
     const id = Number(new URLSearchParams(location.search).get('level'));

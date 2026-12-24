@@ -1,6 +1,6 @@
 // Turns one simulation object into something animated on screen.
 import Phaser from 'phaser';
-import { DEFENDERS, ENEMIES } from '../sim/data.ts';
+import { DEFENDERS, ENEMIES, MAX_LEVEL } from '../sim/data.ts';
 import type { DefenderId, EnemyId } from '../sim/data.ts';
 import type { Defender, Enemy } from '../sim/sim.ts';
 import { ART, Sprite, hasAnim, pose, sheetKey } from './sprites.ts';
@@ -11,6 +11,9 @@ export const px = (x: number): number => BOARD.x + x * BOARD.cw;
 export const footY = (lane: number): number => BOARD.y + (lane + 0.9) * BOARD.ch;
 export const laneDepth = (lane: number): number => 100 + lane * 10;
 
+/** Every level has its own model: psu, psu2, psu3. */
+export const skinOf = (id: DefenderId, level: number): string => (level > 1 ? id + level : id);
+
 /** Size on screen: pixels per unit of the 3D models. */
 const DEFENDER_SIZE = 100;
 const ENEMY_SIZE: Record<EnemyId, number> = { investor: 96, hardhat: 96, vault: 96, crypto: 90, parachute: 96, bulldozer: 90, zuck: 128, tusk: 128, jensen: 128, boss: 150 };
@@ -19,6 +22,8 @@ const ENEMY_TOP: Record<EnemyId, number> = { investor: 190, hardhat: 204, vault:
 /** Walk cycles per lane cell. Slow bosses take quicker, shorter steps so they still move smoothly. */
 const STEPS: Record<EnemyId, number> = { investor: 2.3, hardhat: 2.3, vault: 2.3, crypto: 1.3, parachute: 2.3, bulldozer: 9, zuck: 4, tusk: 4, jensen: 4, boss: 8 };
 const SLOW_TINT = 0x86c8ff;
+/** Ring and badge per level: blue for 2, gold for 3. */
+export const LEVEL_COLORS = [0, 0, 0x45c8ff, 0xffc933];
 
 /** A damped spring. Kicks add up and settle by themselves, so overlapping hits stay smooth. */
 class Spring {
@@ -71,6 +76,9 @@ export class DefenderView {
   private halo: Phaser.GameObjects.Image;
   private bar: HealthBar;
   private dial?: Phaser.GameObjects.Graphics;
+  private ring: Phaser.GameObjects.Graphics;
+  private badge: Phaser.GameObjects.Graphics;
+  private grow = new Spring(220, 11);
   private scale: number;
   private recoil = new Spring();
   private jolt = new Spring(520, 13);
@@ -82,11 +90,14 @@ export class DefenderView {
     this.model = model;
     this.scale = DEFENDER_SIZE / ART[model.id].ppu;
     this.halo = scene.add.image(0, -62, 'fx_dot').setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-    this.sprite = new Sprite(scene, model.id, 'idle');
-    this.root = scene.add.container(px(model.col + 0.5), footY(model.lane), [scene.add.image(0, 0, 'fx_shadow').setScale(0.75, 0.8), this.halo]).setDepth(laneDepth(model.lane) + 1);
+    this.sprite = new Sprite(scene, skinOf(model.id, model.level), 'idle');
+    this.ring = scene.add.graphics();
+    this.badge = scene.add.graphics({ x: 44, y: -14 });
+    this.root = scene.add.container(px(model.col + 0.5), footY(model.lane), [scene.add.image(0, 0, 'fx_shadow').setScale(0.75, 0.8), this.ring, this.halo]).setDepth(laneDepth(model.lane) + 1);
     this.sprite.addTo(this.root);
     this.bar = new HealthBar(scene, 12, 78, true);
-    this.root.add(this.bar.g);
+    this.root.add([this.bar.g, this.badge]);
+    this.showLevel();
     if (model.id === 'bsod') this.root.add(this.dial = scene.add.graphics({ x: -48, y: -118 }));
     this.root.setScale(0.6, 1.3);
     scene.tweens.add({ targets: this.root, scaleX: 1, scaleY: 1, duration: 380, ease: 'Back.out' });
@@ -96,6 +107,23 @@ export class DefenderView {
 
   fire(): void { this.recoil.kick(-130); this.act = 0; }
   hurt(): void { this.hurtT = 0.16; this.jolt.kick(Math.random() < 0.5 ? -70 : 70); }
+
+  upgrade(): void { this.grow.kick(4); this.showLevel(); }
+
+  /** Besides their own model, upgraded parts get a coloured ring and chevrons, so the level is readable in a crowd. */
+  private showLevel(): void {
+    const { level } = this.model;
+    this.ring.clear();
+    this.badge.clear();
+    if (level < 2) return;
+    const color = LEVEL_COLORS[level];
+    this.ring.fillStyle(color, 0.28).fillEllipse(0, -4, 112, 40).lineStyle(5, color).strokeEllipse(0, -4, 112, 40);
+    this.badge.fillStyle(0x10151c, 0.9).fillCircle(0, 0, 19).lineStyle(3, color).strokeCircle(0, 0, 19).lineStyle(5, color);
+    for (let i = 0; i < level - 1; i++) {
+      const y = level === 2 ? 4 : 8 - i * 9;
+      this.badge.beginPath().moveTo(-9, y).lineTo(0, y - 8).lineTo(9, y).strokePath();
+    }
+  }
 
   /** 0..1: how close a generator, laser or bomb is to going off. */
   private charge(): number {
@@ -110,14 +138,15 @@ export class DefenderView {
     this.act += dt / 0.36;
     this.hurtT -= dt;
     const { id, timer, armed, hp, maxHp } = this.model;
+    const skin = skinOf(id, this.model.level);
     const charge = this.charge();
     this.phase += dt / (id === 'energy' ? 0.9 : this.hurtBadly ? 1.5 : 2.4);
     if (id === 'psu' && timer < 0.36 && this.act >= 1) this.act = 0;
 
-    const worn = id === 'heatsink' ? (hp > maxHp * 0.66 ? '' : hp > maxHp * 0.33 ? '_d' : '_w') : this.hurtBadly && hasAnim(id, 'idle_d') ? '_d' : '';
-    if (id === 'bsod') this.sprite.show(id, armed ? 'act' : 'idle', this.phase * (armed ? 2 : 1));
-    else if (this.act < 1 && hasAnim(id, `act${worn}`)) this.sprite.show(id, `act${worn}`, this.act);
-    else this.sprite.show(id, `idle${worn}`, this.phase);
+    const worn = id === 'heatsink' ? (hp > maxHp * 0.66 ? '' : hp > maxHp * 0.33 ? '_d' : '_w') : this.hurtBadly && hasAnim(skin, 'idle_d') ? '_d' : '';
+    if (id === 'bsod') this.sprite.show(skin, armed ? 'act' : 'idle', this.phase * (armed ? 2 : 1));
+    else if (this.act < 1 && hasAnim(skin, `act${worn}`)) this.sprite.show(skin, `act${worn}`, this.act);
+    else this.sprite.show(skin, `idle${worn}`, this.phase);
 
     const img = this.sprite.img;
     const kick = this.recoil.step(dt);
@@ -128,6 +157,10 @@ export class DefenderView {
     let shake = jolt;
     if (id === 'energy') { sx *= 1 + charge * 0.32; sy *= 1 + charge * 0.4; shake += Math.sin(t * 75) * 6 * charge; }
     if (id === 'psu') { sx *= 1 + charge * 0.05; sy *= 1 + charge * 0.05; }
+    const size = 1 + this.grow.step(dt); // a short pop when the new model appears
+    sx *= size;
+    sy *= size;
+    this.ring.setAlpha(this.model.level === MAX_LEVEL ? 0.8 + 0.2 * Math.sin(t * 3) : 0.85);
     img.setPosition(kick + shake, 0).setScale(this.scale * sx, this.scale * sy);
     img.rotation = breath * 0.012 + kick * 0.003 + (this.hurtBadly ? Math.sin(t * 31) * 0.008 : 0);
 
@@ -201,8 +234,8 @@ export class EnemyView {
   get height(): number { return ENEMY_TOP[this.model.id]; }
 
   private health(): number {
-    const { id, hp, armor } = this.model;
-    return armor > 0 ? armor / ENEMIES[id].armor : Math.max(0, hp) / ENEMIES[id].hp;
+    const { hp, armor, maxHp, maxArmor } = this.model;
+    return armor > 0 ? armor / maxArmor : Math.max(0, hp) / maxHp;
   }
 
   hit(): void { this.flashT = 0.07; this.hitBack.kick(this.model.id === 'boss' ? 25 : 80); }
@@ -290,4 +323,4 @@ export class EnemyView {
   }
 }
 
-export const DEFENDER_SCALE = (id: DefenderId): number => DEFENDER_SIZE / ART[id].ppu;
+export const DEFENDER_SCALE = (skin: string): number => DEFENDER_SIZE / ART[skin].ppu;

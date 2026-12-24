@@ -1,11 +1,13 @@
 """Renders every animation frame to art/raw/frames, then run pack.py. Usage: blender -b -P render.py [-- names...]"""
 import sys, pathlib, json, inspect; HERE = pathlib.Path(__file__).parent; sys.path.insert(0, str(HERE))
-from kit import *; import people, machines, parts, house
+from kit import *; import people, machines, parts, upgrades, house
 ROOT = HERE.parents[1]; OUT = ROOT/"art/raw/frames"
 WALK = {"walk": ("walk", 32, {}), "walk_d": ("walk", 32, {"hurt": 1}), "eat": ("attack", 12, {}), "eat_d": ("attack", 12, {"hurt": 1})}
 def armor(**kw): return {k: (m, n, {**kw, **({"broken": 1} if h else {})}) for k, (m, n, h) in WALK.items()}
 SPECIAL = {"special": ("special", 12, {})}
 PART = {"idle": ("idle", 24, {}), "act": ("act", 8, {}), "idle_d": ("idle", 24, {"hurt": 1}), "act_d": ("act", 8, {"hurt": 1})}
+WALL = {"idle": ("idle", 24, {}), "idle_d": ("idle", 24, {"hurt": 1}), "idle_w": ("idle", 24, {"wreck": 1})}
+SCREEN = {"idle": ("idle", 24, {}), "act": ("act", 12, {})}
 ONE = {"idle": ("idle", 1, {})}
 # name: (function, canvas in world units, pixels per unit, camera tilt, animations {name: (mood, frames, options)})
 SETS = {
@@ -15,8 +17,10 @@ SETS = {
     "bulldozer": (machines.bulldozer, 3.9, 125, 12, {"walk": ("attack", 16, {}), "walk_d": ("attack", 16, {"hurt": 1})}),
     "boss": (machines.boss, 5.3, 155, 12, {"walk": ("attack", 30, {}), "walk_d": ("attack", 30, {"hurt": 1}), "special": ("special", 12, {})}),
     **{n: (getattr(parts, n), 2.4, 140, 12, PART) for n in ("psu", "mouse", "aio", "gpu", "keyboard")},
-    "heatsink": (parts.heatsink, 2.4, 140, 12, {"idle": ("idle", 24, {}), "idle_d": ("idle", 24, {"hurt": 1}), "idle_w": ("idle", 24, {"wreck": 1})}),
-    "bsod": (parts.bsod, 2.4, 140, 12, {"idle": ("idle", 24, {}), "act": ("act", 12, {})}), "energy": (parts.energy, 2.4, 140, 12, {"idle": ("idle", 24, {})}),
+    "heatsink": (parts.heatsink, 2.4, 140, 12, WALL),
+    "bsod": (parts.bsod, 2.4, 140, 12, SCREEN), "energy": (parts.energy, 2.4, 140, 12, {"idle": ("idle", 24, {})}),
+    **{f"{n}{k}": (getattr(upgrades, f"{n}{k}"), 2.8 if n == "gpu" else 2.4, 140, 12, PART) for n in ("psu", "mouse", "aio", "gpu", "keyboard") for k in (2, 3)},
+    **{f"heatsink{k}": (getattr(upgrades, f"heatsink{k}"), 2.4, 140, 12, WALL) for k in (2, 3)}, **{f"bsod{k}": (getattr(upgrades, f"bsod{k}"), 2.4, 140, 12, SCREEN) for k in (2, 3)}, **{f"energy{k}": (getattr(upgrades, f"energy{k}"), 2.4, 140, 12, {"idle": ("idle", 24, {})}) for k in (2, 3)},
     "ram": (parts.ram, 2.6, 100, 12, {"idle": ("idle", 24, {}), "act": ("act", 12, {})}), "vacuum": (parts.vacuum, 3.2, 110, 34, {"idle": ("idle", 24, {}), "act": ("act", 8, {})}), "dock": (parts.dock, 3.2, 110, 34, ONE),
     "chute": (parts.chute, 2.4, 170, 12, ONE), **{n: (getattr(parts, n), 1.3, 140, 12, ONE) for n in ("volt", "plug", "keycap", "coolant", "click")},
 }

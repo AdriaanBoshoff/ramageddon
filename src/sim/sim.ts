@@ -1,14 +1,14 @@
 // The rules of the game with no graphics. The Phaser scene calls step() and reacts to events,
 // and the balance bot calls the same step() to play whole levels in milliseconds.
-import { COLS, DEFENDERS, ENEMIES, LANES, SPAWN_X } from './data.ts';
+import { COLS, DEFENDERS, ENEMIES, LANES, SPAWN_X, TOUGHER_AFTER, TOUGHER_BY, perks } from './data.ts';
 import type { DefenderId, EnemyId, LevelDef, ShotKind } from './data.ts';
 
 export interface Defender {
   uid: number; id: DefenderId; lane: number; col: number; hp: number; maxHp: number;
-  timer: number; armed: boolean;
+  timer: number; armed: boolean; level: number;
 }
 export interface Enemy {
-  uid: number; id: EnemyId; lane: number; x: number; hp: number; armor: number; speed: number;
+  uid: number; id: EnemyId; lane: number; x: number; hp: number; armor: number; maxHp: number; maxArmor: number; speed: number;
   slow: number; eating: boolean; wave: number;
   /** Seconds until a parachutist lands. It cannot be hit or act before that. */
   air: number;
@@ -18,7 +18,7 @@ export interface Enemy {
 }
 /** A rocket on its way to a cell. */
 export interface Strike { lane: number; col: number; left: number }
-export interface Shot { uid: number; kind: ShotKind; lane: number; x: number; damage: number; slow: number }
+export interface Shot { uid: number; kind: ShotKind; lane: number; x: number; damage: number; slow: number; splash: number }
 export interface Volt { uid: number; amount: number; lane: number; x: number; life: number; sky: boolean }
 export interface Vacuum { lane: number; x: number; state: 'ready' | 'running' | 'gone' }
 
@@ -35,8 +35,9 @@ export type SimEvent =
   | { t: 'defenderDead'; d: Defender }
   | { t: 'placed'; d: Defender }
   | { t: 'removed'; d: Defender }
+  | { t: 'upgraded'; id: DefenderId; d?: Defender }
   | { t: 'armed'; d: Defender }
-  | { t: 'blast'; lane: number; col: number; id: DefenderId }
+  | { t: 'blast'; lane: number; col: number; id: DefenderId; level: number }
   | { t: 'volt'; v: Volt; from?: Defender }
   | { t: 'voltGone'; v: Volt; collected: boolean }
   | { t: 'waveWarning'; final: boolean }
@@ -58,6 +59,8 @@ const DRAIN = 50;
 const GHOST_TIME = 4;
 export const ROCKET_TIME = 3;
 const ROCKET_DAMAGE = 1200;
+/** Damage per second of a bulldozer that is stuck on a tough wall. */
+const GRIND = 900;
 export const SHOT_SPEED = 5.2;
 const MAX_WAVE_WAIT = 26;
 const MIN_WAVE_WAIT = 7;
@@ -75,6 +78,8 @@ export class Sim {
   strikes: Strike[] = [];
   /** Seconds left on each card. */
   cooldown = {} as Record<DefenderId, number>;
+  /** An energy drink explodes at once, so its card is upgraded instead of the can on the lawn. */
+  energyLevel = 1;
   /** Number of waves already released. */
   wave = 0;
   over: 'win' | 'lose' | null = null;
@@ -117,7 +122,41 @@ export class Sim {
   }
 
   cost(id: DefenderId): number {
-    return Math.round((DEFENDERS[id].cost * (this.hike > 0 ? HIKE_FACTOR : 1)) / 5) * 5;
+    return this.price(DEFENDERS[id].cost);
+  }
+
+  private price(volts: number): number {
+    return Math.round((volts * (this.hike > 0 ? HIKE_FACTOR : 1)) / 5) * 5;
+  }
+
+  /** Price of the next level, or null at the highest one. */
+  upgradeCost(id: DefenderId, level: number): number | null {
+    const next = DEFENDERS[id].upgrades[level - 1];
+    return next ? this.price(next.cost) : null;
+  }
+
+  /** Raises a defender by one level and repairs it. */
+  upgrade(lane: number, col: number): boolean {
+    const d = this.at(lane, col);
+    if (!d || DEFENDERS[d.id].bomb || !this.pay(this.upgradeCost(d.id, d.level))) return false;
+    d.level++;
+    d.maxHp = perks(d.id, d.level).hp ?? d.maxHp;
+    d.hp = d.maxHp;
+    this.emit({ t: 'upgraded', id: d.id, d });
+    return true;
+  }
+
+  upgradeEnergy(): boolean {
+    if (!this.level.cards.includes('energy') || !this.pay(this.upgradeCost('energy', this.energyLevel))) return false;
+    this.energyLevel++;
+    this.emit({ t: 'upgraded', id: 'energy' });
+    return true;
+  }
+
+  private pay(cost: number | null): boolean {
+    if (this.over || cost === null || this.volts < cost) return false;
+    this.volts -= cost;
+    return true;
   }
 
   canAfford(id: DefenderId): boolean {
@@ -128,7 +167,7 @@ export class Sim {
     if (this.over || !this.level.cards.includes(id) || !this.canAfford(id)) return false;
     if (lane < 0 || lane >= LANES || col < 0 || col >= COLS || this.at(lane, col)) return false;
     const def = DEFENDERS[id];
-    const d: Defender = { uid: this.uid++, id, lane, col, hp: def.hp, maxHp: def.hp, timer: 0, armed: false };
+    const d: Defender = { uid: this.uid++, id, lane, col, hp: def.hp, maxHp: def.hp, timer: 0, armed: false, level: def.bomb ? this.energyLevel : 1 };
     if (def.produce) d.timer = def.produce.first;
     else if (def.mine) d.timer = def.mine.arm;
     else if (def.bomb) d.timer = def.bomb.fuse;
@@ -231,7 +270,7 @@ export class Sim {
       picks.push(id);
       budget -= ENEMIES[id].weight;
     }
-    this.waveHealth = picks.reduce((s, id) => s + ENEMIES[id].hp + ENEMIES[id].armor, 0);
+    this.waveHealth = picks.reduce((s, id) => s + ENEMIES[id].hp + ENEMIES[id].armor, 0) * this.toughness(w);
     picks.forEach((id, i) => {
       const lane = ENEMIES[id].boss ? 2 : this.pickLane();
       this.queue.push({ at: this.time + i * (big ? 0.7 : 1.3) + this.rnd() * 0.8, id, lane, wave: w });
@@ -254,11 +293,17 @@ export class Sim {
     return lane;
   }
 
+  /** Health factor for enemies of a wave. */
+  private toughness(wave: number): number {
+    return this.level.endless ? 1 + TOUGHER_BY * Math.max(0, wave - TOUGHER_AFTER + 1) : 1;
+  }
+
   private spawn(id: EnemyId, lane: number, wave: number, x = SPAWN_X): Enemy {
     const def = ENEMIES[id];
+    const hp = def.hp * this.toughness(wave), armor = def.armor * this.toughness(wave);
     const e: Enemy = {
       uid: this.uid++, id, lane, x: id === 'parachute' ? 3.5 + Math.floor(this.rnd() * 4) : x,
-      hp: def.hp, armor: def.armor, speed: def.speed * (0.92 + this.rnd() * 0.16),
+      hp, armor, maxHp: hp, maxArmor: armor, speed: def.speed * (0.92 + this.rnd() * 0.16),
       slow: 0, eating: false, wave, air: id === 'parachute' ? 3.5 : 0, summon: 9, ghost: 0,
     };
     this.enemies.push(e);
@@ -295,6 +340,7 @@ export class Sim {
     for (const d of [...this.defenders]) {
       if (d.hp <= 0) continue;
       const def = DEFENDERS[d.id];
+      const perk = perks(d.id, d.level);
       d.timer -= dt;
       const cx = d.col + 0.5;
       const target = (lane: number) =>
@@ -302,13 +348,13 @@ export class Sim {
 
       if (def.produce && d.timer <= 0) {
         d.timer = def.produce.every;
-        this.dropVolt({ amount: def.produce.amount, lane: d.lane + 0.7, x: cx + (this.rnd() - 0.5) * 0.4, sky: false }, d);
+        this.dropVolt({ amount: perk.amount ?? def.produce.amount, lane: d.lane + 0.7, x: cx + (this.rnd() - 0.5) * 0.4, sky: false }, d);
       } else if (def.shoot && d.timer <= 0) {
         const lanes = def.shoot.lanes.map((o) => d.lane + o).filter((l) => l >= 0 && l < LANES);
         if (lanes.some(target)) {
           d.timer = def.shoot.every;
           const shots = lanes.map((lane): Shot => ({
-            uid: this.uid++, kind: def.shoot!.kind, lane, x: cx + 0.3, damage: def.shoot!.damage, slow: def.shoot!.slow ?? 0,
+            uid: this.uid++, kind: def.shoot!.kind, lane, x: cx + 0.3, damage: perk.damage ?? def.shoot!.damage, slow: def.shoot!.slow ?? 0, splash: perk.splash ?? 0,
           }));
           this.shots.push(...shots);
           this.emit({ t: 'fire', d, shots });
@@ -318,28 +364,30 @@ export class Sim {
           d.timer = def.beam.every;
           this.emit({ t: 'beam', d });
           for (const e of [...this.enemies]) {
-            if (this.hittable(e) && this.inLane(e, d.lane) && e.x > cx - 0.3) this.damage(e, def.beam.damage, 'beam');
+            if (this.hittable(e) && this.inLane(e, d.lane) && e.x > cx - 0.3) this.damage(e, perk.damage ?? def.beam.damage, 'beam');
           }
         }
       } else if (def.mine) {
         if (!d.armed && d.timer <= 0) { d.armed = true; this.emit({ t: 'armed', d }); }
         if (d.armed && this.enemies.some((e) => this.hittable(e) && this.inLane(e, d.lane) && Math.abs(e.x - cx) < 0.55)) {
-          this.killDefender(d, false);
-          this.blast(d, 0, 0.8, def.mine.damage);
+          if (perk.reboots) { d.armed = false; d.timer = def.mine.arm; } else this.killDefender(d, false);
+          this.blast(d, 0, 0.8, perk.damage ?? def.mine.damage);
         }
       } else if (def.bomb && d.timer <= 0) {
         this.killDefender(d, false);
-        this.blast(d, 1, 1.6, def.bomb.damage);
+        const reach = perk.radius ?? 1;
+        this.blast(d, reach, reach + 0.6, perk.damage ?? def.bomb.damage);
       }
     }
   }
 
   private blast(d: Defender, laneReach: number, xReach: number, damage: number): void {
-    this.emit({ t: 'blast', lane: d.lane, col: d.col, id: d.id });
+    this.emit({ t: 'blast', lane: d.lane, col: d.col, id: d.id, level: d.level });
     for (const e of [...this.enemies]) {
       const near = Math.abs(e.lane - d.lane) <= laneReach + (ENEMIES[e.id].laneReach ?? 0);
       if (this.hittable(e) && near && Math.abs(e.x - d.col - 0.5) <= xReach) {
-        this.damage(e, ENEMIES[e.id].boss ? damage / 2 : damage, 'blast');
+        const factor = ENEMIES[e.id].boss ? 0.5 : d.id === 'bsod' ? ENEMIES[e.id].mineWeakness ?? 1 : 1;
+        this.damage(e, damage * factor, 'blast');
       }
     }
   }
@@ -372,7 +420,9 @@ export class Sim {
         if (this.hittable(e) && this.inLane(e, s.lane) && front <= s.x && e.x + 0.5 >= from && (!best || e.x < best.x)) best = e;
       }
       if (best) {
-        this.damage(best, s.damage, s.kind, s.slow);
+        const { x } = best;
+        const hit = s.splash ? this.enemies.filter((e) => this.hittable(e) && this.inLane(e, s.lane) && Math.abs(e.x - x) <= s.splash) : [best];
+        for (const e of hit) this.damage(e, s.damage, s.kind, s.slow);
         s.x = Infinity;
       }
     }
@@ -397,13 +447,19 @@ export class Sim {
       });
       e.eating = false;
       if (blockers.length && def.crush) {
-        for (const d of blockers) { this.emit({ t: 'crush', d }); this.killDefender(d, true); }
+        for (const d of blockers) {
+          if (perks(d.id, d.level).tough) {
+            e.eating = true;
+            this.wear(d, GRIND * rate * dt, 200);
+            if (d.hp > 0) continue;
+          }
+          this.emit({ t: 'crush', d });
+          this.killDefender(d, true);
+        }
       } else if (blockers.length) {
         const d = blockers.reduce((a, b) => (b.col > a.col ? b : a));
         e.eating = true;
-        const before = Math.floor(d.hp / 50);
-        d.hp -= def.dps * rate * dt;
-        if (Math.floor(d.hp / 50) !== before) this.emit({ t: 'bite', d });
+        this.wear(d, def.dps * rate * dt, 50);
         if (d.hp <= 0) this.killDefender(d, true);
       }
       if (!e.eating) e.x -= e.speed * rate * dt;
@@ -442,6 +498,13 @@ export class Sim {
         this.emit({ t: 'lose', e });
       }
     }
+  }
+
+  /** Steady damage. Reports a bite each time another `chunk` of health is gone. */
+  private wear(d: Defender, amount: number, chunk: number): void {
+    const before = Math.floor(d.hp / chunk);
+    d.hp -= amount;
+    if (Math.floor(d.hp / chunk) !== before) this.emit({ t: 'bite', d });
   }
 
   private killDefender(d: Defender, loud: boolean): void {
