@@ -51,7 +51,7 @@ Not checked:
 
 ## Things that are easy to get wrong
 
-- The code is on GitHub in the private repository `AdriaanBoshoff/ramageddon`, branch `main`. Keep it private unless the user says otherwise.
+- The code is on GitHub in `AdriaanBoshoff/ramageddon`, branch `main`. The user made it public on 2026-12-24, so never commit anything private.
 - `art/raw` is not in git. The images there can be rendered again with `tools/art/render.py`, but **the source audio cannot be recreated identically** and
   `pack_audio.sh` needs it. Don't delete it.
 - `src/sim` must not import Phaser. The tests and the balance bot run it directly in Node. That is also why imports there
@@ -68,8 +68,8 @@ Not checked:
   Compare enemy health with `e.maxHp`, not with `ENEMIES[id].hp`.
 - The user found the opening too anxious, so it is calm on purpose: `minWait` in `sim.ts` keeps early waves about 24 s apart however fast
   the player kills, and new enemy types come later. A test guards this. Tune late difficulty with `growth`, not with the opening.
-- `tools/publish.sh` pushes only `dist/` to a separate public repository for GitHub Pages. It has not been run yet. GitHub Free cannot serve
-  Pages from a private repository.
+- The game is online at https://adriaanboshoff.github.io/ramageddon/. `npm run publish-game` tests, builds and replaces the `gh-pages` branch.
+  Pushing to `main` does not update the site. The user wants one repository, not a separate one for the site.
 - Pausing stops the simulation, but not Phaser tweens or `time.delayedCall`.
 - Characters are sprite sheets. Animation names: `walk`, `eat`, `special`, `idle`, `act`; `_d` means damaged, `_w` wrecked (heatsink only).
   All sheets share one foot position per character, stored as `ox`/`oy` in `src/art.json`, so states can be swapped without jumps.

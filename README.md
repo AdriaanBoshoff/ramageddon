@@ -1,5 +1,7 @@
 # RAMageddon
 
+Play it in the browser: https://adriaanboshoff.github.io/ramageddon/
+
 A lane-defense joke game. Living PC parts protect your RAM from millionaires who want to build data centers.
 Built with Phaser 4, TypeScript and Vite. No accounts, servers or paid services.
 
