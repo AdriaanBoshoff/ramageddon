@@ -8,6 +8,8 @@ Built with Phaser 4, TypeScript and Vite. No accounts, servers or paid services.
     npm run build      # static site in dist/ (works on itch.io or any web host)
     npm test           # rules tests
     npm run balance    # a bot plays every level and prints win rates
+    npm run opening    # how stressful the first two minutes are for a slow player
+    npm run publish-game  # put the built game on GitHub Pages, see tools/publish.sh
     npm run endless    # a stronger bot plays endless mode with and without upgrades
 
 **Controls:** click a card or press 1-8, then click a slot. Touch volts to collect them. E upgrades, U unplugs, right-click or Esc cancels, P pauses.

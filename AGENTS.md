@@ -31,16 +31,16 @@ with boss portraits, tutorial hints, pause, 2x speed, saved progress, sound and 
 
 Checked on the date above:
 
-- `npm test`: 26 of 26 pass. `npm run build` passes, including the type check.
+- `npm test`: 27 of 27 pass. `npm run build` passes, including the type check.
 - A bot played levels 1 to 7 in the real game scene without errors. After the upgrades and new models it played 1, 3, 5, 6, 7 and 25 endless waves
   with a fully upgraded lawn, again without errors.
 - Every character, damage state and boss ability was looked at in screenshots, as were the win and lose screens.
-- Bot win rates from `npm run balance 80`: levels 1 to 3 98 to 100%. With `npm run balance 60`: 4 98%, 5 78%, 6 72%, 7 52%.
+- Bot win rates from `npm run balance 100`: levels 1 to 4 100%, 5 88%, 6 68%, 7 67%.
   That is after the user asked for shorter recharges: Chonk Sink 15 s, Blue Screen 12 s, Liquid Cooler 5 s. Endless shows 0% because it cannot be won.
   The bot is a mediocre player, so use these numbers to compare changes.
 
 - Upgrades were bought with real clicks in the game: lawn, card, level cap, repair, and a wall holding a bulldozer.
-- `npm run endless 16`: the typical game ends at wave 33 without upgrades and 62 with them. The user got stuck at wave 42 before upgrades existed.
+- `npm run endless 16`: the typical game ends at wave 37 without upgrades and 62 with them. The user got stuck at wave 42 before upgrades existed.
 
 Not checked:
 
@@ -66,6 +66,10 @@ Not checked:
   The energy drink explodes at once, so its card has the level (`sim.energyLevel`), not the can.
 - Endless enemies gain 3% health per wave after wave 30 (`TOUGHER_BY`). Without that, a fully upgraded lawn never loses.
   Compare enemy health with `e.maxHp`, not with `ENEMIES[id].hp`.
+- The user found the opening too anxious, so it is calm on purpose: `minWait` in `sim.ts` keeps early waves about 24 s apart however fast
+  the player kills, and new enemy types come later. A test guards this. Tune late difficulty with `growth`, not with the opening.
+- `tools/publish.sh` pushes only `dist/` to a separate public repository for GitHub Pages. It has not been run yet. GitHub Free cannot serve
+  Pages from a private repository.
 - Pausing stops the simulation, but not Phaser tweens or `time.delayedCall`.
 - Characters are sprite sheets. Animation names: `walk`, `eat`, `special`, `idle`, `act`; `_d` means damaged, `_w` wrecked (heatsink only).
   All sheets share one foot position per character, stored as `ox`/`oy` in `src/art.json`, so states can be swapped without jumps.
@@ -97,7 +101,8 @@ Both ports are strict: a second copy fails instead of moving to another port. Th
 
 ## Before any public release
 
-- Check the licenses for Stable Audio 3 and ACE-Step 1.5, mainly if money is involved.
+- Licenses, looked up on 2026-12-24 from summaries, not the full texts: Stable Audio 3 allows free use of its output, also commercially, below
+  $1M yearly revenue. ACE-Step 1.5 is listed as MIT. Read the originals before selling the game.
 - The bosses parody real people. That needs some thought before selling the game.
 
 ## Next step

@@ -124,11 +124,11 @@ export interface EnemyDef {
 
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
   investor: { id: 'investor', name: 'Angel Investor', hp: 200, armor: 0, speed: 0.21, dps: 100, weight: 1, minWave: 0 },
-  hardhat: { id: 'hardhat', name: 'Groundbreaker', hp: 200, armor: 370, speed: 0.21, dps: 100, weight: 2, minWave: 2 },
-  crypto: { id: 'crypto', name: 'Crypto Bro', hp: 280, armor: 0, speed: 0.38, dps: 120, weight: 2, minWave: 3 },
-  vault: { id: 'vault', name: 'Vault Banker', hp: 200, armor: 1100, speed: 0.2, dps: 100, weight: 4, minWave: 4 },
-  parachute: { id: 'parachute', name: 'Golden Parachute', hp: 240, armor: 0, speed: 0.21, dps: 100, weight: 3, minWave: 3 },
-  bulldozer: { id: 'bulldozer', name: 'Zoning Mogul', hp: 2400, armor: 0, speed: 0.14, dps: 0, weight: 8, minWave: 5, crush: true, mineWeakness: 2 },
+  hardhat: { id: 'hardhat', name: 'Groundbreaker', hp: 200, armor: 300, speed: 0.21, dps: 100, weight: 2, minWave: 3 },
+  crypto: { id: 'crypto', name: 'Crypto Bro', hp: 280, armor: 0, speed: 0.38, dps: 120, weight: 2, minWave: 5 },
+  vault: { id: 'vault', name: 'Vault Banker', hp: 200, armor: 1100, speed: 0.2, dps: 100, weight: 4, minWave: 6 },
+  parachute: { id: 'parachute', name: 'Golden Parachute', hp: 240, armor: 0, speed: 0.21, dps: 100, weight: 3, minWave: 6 },
+  bulldozer: { id: 'bulldozer', name: 'Zoning Mogul', hp: 2400, armor: 0, speed: 0.14, dps: 0, weight: 8, minWave: 8, crush: true, mineWeakness: 2 },
   zuck: { id: 'zuck', name: 'Mark Zuckerborg', hp: 1300, armor: 0, speed: 0.1, dps: 200, weight: 0, minWave: 0, boss: true },
   tusk: { id: 'tusk', name: 'Elon Tusk', hp: 2400, armor: 0, speed: 0.09, dps: 300, weight: 0, minWave: 0, boss: true },
   jensen: { id: 'jensen', name: 'Jensen Wrong', hp: 2800, armor: 0, speed: 0.09, dps: 350, weight: 0, minWave: 0, boss: true },
@@ -161,11 +161,11 @@ export interface LevelDef {
 
 export const LEVELS: LevelDef[] = [
   { id: 1, name: 'First Boot', intro: 'Grab volts, plug in hardware, keep the suits away from your RAM.', cards: ['psu', 'mouse'], unlock: 'heatsink', enemies: ['investor'], waves: 6, base: 1, growth: 0.35, bigWaves: [5], startVolts: 150 },
-  { id: 2, name: 'Breaking Ground', intro: 'They brought hard hats. Gold ones.', cards: ['psu', 'mouse', 'heatsink'], unlock: 'bsod', enemies: ['investor', 'hardhat'], waves: 8, base: 1, growth: 0.4, bigWaves: [7], startVolts: 100 },
-  { id: 3, name: 'To The Moon', intro: 'Crypto bros are fast. Their portfolios, less so.', cards: ['psu', 'mouse', 'heatsink', 'bsod'], unlock: 'aio', enemies: ['investor', 'hardhat', 'crypto'], waves: 10, base: 1, growth: 0.38, bigWaves: [4, 9], startVolts: 100 },
-  { id: 4, name: 'Too Big To Fail', intro: 'That is a literal vault door. Also, Mark Zuckerborg would like your data.', cards: ['psu', 'mouse', 'heatsink', 'bsod', 'aio'], unlock: 'energy', enemies: ['investor', 'hardhat', 'crypto', 'vault'], waves: 12, base: 1, growth: 0.45, bigWaves: [5, 11], startVolts: 100, boss: 'zuck' },
-  { id: 5, name: 'The More You Buy', intro: 'CEOs drop in by golden parachute. Then Jensen Wrong raises the MSRP.', cards: ['psu', 'mouse', 'heatsink', 'bsod', 'aio', 'energy'], unlock: 'gpu', enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute'], waves: 14, base: 1, growth: 0.46, bigWaves: [6, 13], startVolts: 100, boss: 'jensen' },
-  { id: 6, name: 'Rezoned', intro: 'Bulldozers flatten everything, but a Blue Screen crashes them. Elon Tusk brought rockets.', cards: ['psu', 'mouse', 'heatsink', 'bsod', 'aio', 'energy', 'gpu'], unlock: 'keyboard', enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute', 'bulldozer'], waves: 16, base: 1, growth: 0.54, bigWaves: [7, 15], startVolts: 100, boss: 'tusk' },
-  { id: 7, name: 'Ram Altman', intro: 'He needs your RAM for a slightly bigger model. His data center has legs.', cards: DEFENDER_ORDER, enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute', 'bulldozer'], waves: 14, base: 1, growth: 0.65, bigWaves: [6, 13], startVolts: 100, boss: 'boss' },
-  { id: 8, name: 'Infinite Growth', intro: 'Endless mode. The line must go up.', cards: DEFENDER_ORDER, enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute', 'bulldozer'], waves: Infinity, base: 1, growth: 0.6, bigWaves: [], startVolts: 100, endless: true },
+  { id: 2, name: 'Breaking Ground', intro: 'They brought hard hats. Gold ones.', cards: ['psu', 'mouse', 'heatsink'], unlock: 'bsod', enemies: ['investor', 'hardhat'], waves: 8, base: 1, growth: 0.4, bigWaves: [7], startVolts: 150 },
+  { id: 3, name: 'To The Moon', intro: 'Crypto bros are fast. Their portfolios, less so.', cards: ['psu', 'mouse', 'heatsink', 'bsod'], unlock: 'aio', enemies: ['investor', 'hardhat', 'crypto'], waves: 10, base: 1, growth: 0.38, bigWaves: [4, 9], startVolts: 150 },
+  { id: 4, name: 'Too Big To Fail', intro: 'That is a literal vault door. Also, Mark Zuckerborg would like your data.', cards: ['psu', 'mouse', 'heatsink', 'bsod', 'aio'], unlock: 'energy', enemies: ['investor', 'hardhat', 'crypto', 'vault'], waves: 12, base: 1, growth: 0.45, bigWaves: [5, 11], startVolts: 150, boss: 'zuck' },
+  { id: 5, name: 'The More You Buy', intro: 'CEOs drop in by golden parachute. Then Jensen Wrong raises the MSRP.', cards: ['psu', 'mouse', 'heatsink', 'bsod', 'aio', 'energy'], unlock: 'gpu', enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute'], waves: 14, base: 1, growth: 0.54, bigWaves: [6, 13], startVolts: 150, boss: 'jensen' },
+  { id: 6, name: 'Rezoned', intro: 'Bulldozers flatten everything, but a Blue Screen crashes them. Elon Tusk brought rockets.', cards: ['psu', 'mouse', 'heatsink', 'bsod', 'aio', 'energy', 'gpu'], unlock: 'keyboard', enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute', 'bulldozer'], waves: 16, base: 1, growth: 0.68, bigWaves: [7, 15], startVolts: 150, boss: 'tusk' },
+  { id: 7, name: 'Ram Altman', intro: 'He needs your RAM for a slightly bigger model. His data center has legs.', cards: DEFENDER_ORDER, enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute', 'bulldozer'], waves: 14, base: 1, growth: 0.88, bigWaves: [6, 13], startVolts: 150, boss: 'boss' },
+  { id: 8, name: 'Infinite Growth', intro: 'Endless mode. The line must go up.', cards: DEFENDER_ORDER, enemies: ['investor', 'hardhat', 'crypto', 'vault', 'parachute', 'bulldozer'], waves: Infinity, base: 1, growth: 0.6, bigWaves: [], startVolts: 150, endless: true },
 ];

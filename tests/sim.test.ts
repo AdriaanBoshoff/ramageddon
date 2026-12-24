@@ -179,6 +179,17 @@ test('endless wave five counts once on release, after the warning', () => {
   assert.ok(warnedAt > 0 && Math.abs(s.time - warnedAt - 4) < 0.02);
 });
 
+test('the opening leaves time to build, even for a player who kills quickly', () => {
+  for (const level of LEVELS) {
+    const s = new Sim(level, 3); const at: number[] = []; let hat = Infinity;
+    for (let i = 0; i < 130 * 60; i++) for (const e of s.step(1 / 60)) {
+      if (e.t === 'wave') at.push(s.time);
+      if (e.t === 'spawn') { if (e.e.id === 'hardhat') hat = Math.min(hat, s.time); e.e.hp = e.e.armor = 0; s.enemies = []; }
+    }
+    assert.ok(at[1] - at[0] > 20 && at[2] - at[1] > 18, `${level.name}: ${at}`); assert.ok(hat > 85, `${level.name}: hard hat at ${hat}`);
+  }
+});
+
 test('same seed, same game', () => {
   const play = () => { const s = new Sim(LEVELS[4], 5); for (let i = 0; i < 6000; i++) { s.step(1 / 60); if (i % 40 === 0) botThink(s); } return JSON.stringify([s.volts, s.kills, s.enemies]); };
   assert.equal(play(), play());

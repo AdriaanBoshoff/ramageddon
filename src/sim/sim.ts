@@ -63,7 +63,8 @@ const ROCKET_DAMAGE = 1200;
 const GRIND = 900;
 export const SHOT_SPEED = 5.2;
 const MAX_WAVE_WAIT = 26;
-const MIN_WAVE_WAIT = 7;
+/** Shortest gap between waves. It starts long, so there is time to build, and shrinks with every wave. */
+const minWait = (wave: number): number => Math.max(7, 26 - 1.8 * wave);
 const BIG_WAVE_WARNING = 4;
 
 export class Sim {
@@ -102,7 +103,7 @@ export class Sim {
     this.level = level;
     this.seed = seed;
     this.volts = level.startVolts;
-    this.nextWave = level.id === 1 ? 20 : 24;
+    this.nextWave = level.id === 1 ? 20 : 30;
     for (const id of level.cards) this.cooldown[id] = DEFENDERS[id].startsCold ? DEFENDERS[id].recharge * 0.6 : 0;
     for (let lane = 0; lane < LANES; lane++) this.vacuums.push({ lane, x: -0.45, state: 'ready' });
   }
@@ -237,7 +238,7 @@ export class Sim {
     this.sinceWave += dt;
     this.nextWave -= dt;
     // Reward fast play: once half of the last wave's health is gone, bring the next one forward.
-    if (this.wave > 0 && this.sinceWave > MIN_WAVE_WAIT && !this.queue.length && this.nextWave > BIG_WAVE_WARNING) {
+    if (this.wave > 0 && this.sinceWave > minWait(this.wave) - BIG_WAVE_WARNING && !this.queue.length && this.nextWave > BIG_WAVE_WARNING) {
       const left = this.enemies.reduce((s, e) => s + (e.wave === this.wave - 1 ? e.hp + e.armor : 0), 0);
       if (left <= this.waveHealth * 0.5) this.nextWave = BIG_WAVE_WARNING;
     }
